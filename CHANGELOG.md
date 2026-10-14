@@ -7,7 +7,8 @@
 - **可配置首页标签**（Settings「首页底部标签」）：`news` / `pic` / `duan` / `treehole` / `ooxx` / `qa` / `more`；最多 4 个；Preferences JSON 持久化
 - **默认启用**：无聊图 → 新鲜事 → 更多（`pic`, `news`, `more`）；女装仍仅在「更多」+ showBeauty
 - 仅挂载当前 Tab 内容（lazy）；底栏右侧齿轮进设置
-- **底部白条修复**：`setWindowLayoutFullScreen(true)` + 透明系统栏；根布局与毛玻璃底栏 `expandSafeArea(BOTTOM)`，指示条高度内缩内容 padding，背景/模糊延伸至屏幕底
+- **底部白条修复**：`setWindowLayoutFullScreen(true)` + 透明系统栏；根布局 `expandSafeArea(BOTTOM)`，指示条高度内缩内容 padding
+- **悬浮毛玻璃底栏**：左右 ~18vp、底边安全区上沿再 ~14vp；圆角胶囊 ~30；不再贴边 expandSafeArea；软阴影；列表 padding 让出悬浮高度
 
 ## 0.1.0 (2026-10-14)
 

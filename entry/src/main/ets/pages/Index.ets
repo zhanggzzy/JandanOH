@@ -25,16 +25,24 @@ import router from '@ohos.router';
 
 /** 底部标签内容区高度（不含系统导航指示条） */
 const BOTTOM_BAR_CONTENT_VP: number = 56;
+/** 悬浮底栏相对屏幕左右边距 */
+const FLOAT_SIDE_MARGIN_VP: number = 18;
+/** 悬浮底栏相对安全区上沿的底部外边距 */
+const FLOAT_BOTTOM_MARGIN_VP: number = 14;
+/** 列表内容与悬浮底栏之间的额外空隙 */
+const CONTENT_GAP_VP: number = 8;
+/** 悬浮胶囊圆角 */
+const FLOAT_RADIUS_VP: number = 30;
 
 /**
- * 主页：毛玻璃底部导航（替代顶栏「煎蛋/设置」+ 顶部 Tabs）
+ * 主页：毛玻璃悬浮底部导航（HarmonyOS 风格胶囊，非贴边）
  * 默认启用：无聊图 → 新鲜事 → 更多（图流优先）
  * 仅挂载当前 Tab 内容（lazy）
  *
  * 模糊 API：.backgroundBlurStyle(BlurStyle.COMPONENT_THICK) + 半透明底
  * （评估过 @kit.UIDesignKit HdsTabs 底栏+blur；动态标签/懒加载/右侧齿轮用自定义底栏更清晰）
  *
- * 底部白条：EntryAbility setWindowLayoutFullScreen + 根/底栏 expandSafeArea(BOTTOM)
+ * 悬浮：左右 margin + 底部 bottomInsetVp + FLOAT_BOTTOM_MARGIN；圆角胶囊，不 expandSafeArea BOTTOM
  */
 @Entry
 @Component
@@ -91,8 +99,9 @@ struct Index {
     }
   }
 
+  /** 列表需让出：胶囊高度 + 底边距 + 安全区 + 少许空隙 */
   private contentBottomPad(): number {
-    return BOTTOM_BAR_CONTENT_VP + this.bottomInsetVp;
+    return BOTTOM_BAR_CONTENT_VP + FLOAT_BOTTOM_MARGIN_VP + this.bottomInsetVp + CONTENT_GAP_VP;
   }
 
   private openSettings(): void {
@@ -124,47 +133,51 @@ struct Index {
 
   @Builder
   FrostedBottomBar() {
-    Column() {
-      Row() {
-        ForEach(this.enabledTabs(), (key: string) => {
-          BottomNavItem({
-            tabKey: key,
-            title: homeTabTitle(key),
-            symbol: homeTabSymbol(key),
-            selected: this.currentKey === key,
-            onSelect: (k: string) => {
-              this.selectTab(k);
-            }
-          })
-        }, (key: string) => `tab-${key}`)
-
-        Column({ space: 2 }) {
-          SymbolGlyph($r('sys.symbol.gearshape'))
-            .fontSize(20)
-            .fontColor([$r('app.color.secondary_text')])
-          Text('设置')
-            .fontSize(10)
-            .fontColor($r('app.color.secondary_text'))
-        }
-        .width(52)
-        .height('100%')
-        .justifyContent(FlexAlign.Center)
-        .onClick(() => {
-          this.openSettings();
+    Row() {
+      ForEach(this.enabledTabs(), (key: string) => {
+        BottomNavItem({
+          tabKey: key,
+          title: homeTabTitle(key),
+          symbol: homeTabSymbol(key),
+          selected: this.currentKey === key,
+          onSelect: (k: string) => {
+            this.selectTab(k);
+          }
         })
-      }
-      .width('100%')
-      .height(BOTTOM_BAR_CONTENT_VP)
-      .padding({ left: 4, right: 4 })
+      }, (key: string) => `tab-${key}`)
 
-      Row()
-        .width('100%')
-        .height(this.bottomInsetVp)
+      Column({ space: 2 }) {
+        SymbolGlyph($r('sys.symbol.gearshape'))
+          .fontSize(20)
+          .fontColor([$r('app.color.secondary_text')])
+        Text('设置')
+          .fontSize(10)
+          .fontColor($r('app.color.secondary_text'))
+      }
+      .width(52)
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .onClick(() => {
+        this.openSettings();
+      })
     }
     .width('100%')
+    .height(BOTTOM_BAR_CONTENT_VP)
+    .padding({ left: 4, right: 4 })
+    .margin({
+      left: FLOAT_SIDE_MARGIN_VP,
+      right: FLOAT_SIDE_MARGIN_VP,
+      bottom: this.bottomInsetVp + FLOAT_BOTTOM_MARGIN_VP
+    })
+    .borderRadius(FLOAT_RADIUS_VP)
     .backgroundColor('#99FFFFFF')
     .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+    .shadow({
+      radius: 16,
+      color: '#1A000000',
+      offsetX: 0,
+      offsetY: 4
+    })
   }
 
   build() {
