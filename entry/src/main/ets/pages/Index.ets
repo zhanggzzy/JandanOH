@@ -154,7 +154,7 @@ struct Index {
           .fontSize(10)
           .fontColor($r('app.color.secondary_text'))
       }
-      .width(52)
+      .layoutWeight(1)
       .height('100%')
       .justifyContent(FlexAlign.Center)
       .onClick(() => {
