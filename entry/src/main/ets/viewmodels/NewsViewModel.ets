@@ -1,0 +1,86 @@
+import { NewsPost } from '../models/NewsPost';
+import { NewsApi } from '../services/NewsApi';
+
+@Observed
+export class NewsViewModel {
+  items: NewsPost[] = [];
+  page: number = 1;
+  loading: boolean = false;
+  loadingMore: boolean = false;
+  refreshing: boolean = false;
+  errorMessage: string = '';
+  hasMore: boolean = true;
+  revision: number = 0;
+  private readonly perPage: number = 10;
+
+  private bump(): void {
+    this.revision = this.revision + 1;
+  }
+
+  async loadInitial(): Promise<void> {
+    if (this.items.length > 0 || this.loading) {
+      return;
+    }
+    this.loading = true;
+    this.errorMessage = '';
+    this.bump();
+    try {
+      const list = await NewsApi.fetchPosts(1, this.perPage);
+      this.items = list.slice();
+      this.page = 1;
+      this.hasMore = list.length >= this.perPage;
+    } catch (e) {
+      const err = e as Error;
+      this.errorMessage = err.message ?? '加载失败';
+    } finally {
+      this.loading = false;
+      this.bump();
+    }
+  }
+
+  async refresh(): Promise<void> {
+    if (this.refreshing || this.loading) {
+      return;
+    }
+    this.refreshing = true;
+    this.errorMessage = '';
+    this.bump();
+    try {
+      const list = await NewsApi.fetchPosts(1, this.perPage);
+      this.items = list.slice();
+      this.page = 1;
+      this.hasMore = list.length >= this.perPage;
+    } catch (e) {
+      const err = e as Error;
+      this.errorMessage = err.message ?? '刷新失败';
+    } finally {
+      this.refreshing = false;
+      this.bump();
+    }
+  }
+
+  async loadMore(): Promise<void> {
+    if (!this.hasMore || this.loadingMore || this.loading || this.refreshing) {
+      return;
+    }
+    this.loadingMore = true;
+    this.bump();
+    try {
+      const next = this.page + 1;
+      const list = await NewsApi.fetchPosts(next, this.perPage);
+      if (list.length === 0) {
+        this.hasMore = false;
+      } else {
+        this.items = this.items.concat(list);
+        this.page = next;
+        this.hasMore = list.length >= this.perPage;
+      }
+    } catch (e) {
+      const err = e as Error;
+      this.errorMessage = err.message ?? '加载更多失败';
+    } finally {
+      this.loadingMore = false;
+      this.bump();
+    }
+  }
+}

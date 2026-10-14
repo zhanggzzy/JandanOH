@@ -1,0 +1,11 @@
+{
+  "src": [
+    "pages/Index",
+    "pages/news/NewsDetailPage",
+    "pages/feed/FeedDetailPage",
+    "pages/feed/FeedSectionPage",
+    "pages/feed/ImageViewerPage",
+    "pages/more/HotListPage",
+    "pages/settings/SettingsPage"
+  ]
+}

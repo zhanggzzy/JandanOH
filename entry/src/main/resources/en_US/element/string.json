@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Jandan HarmonyOS NEXT entry module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Jandan main Ability"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Jandan"
+    },
+    {
+      "name": "internet_permission_reason",
+      "value": "Load Jandan feeds, news and images"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "煎蛋 HarmonyOS NEXT 客户端入口模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "煎蛋主 Ability"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "煎蛋"
+    },
+    {
+      "name": "internet_permission_reason",
+      "value": "用于加载煎蛋社区内容、新鲜事与图片"
+    }
+  ]
+}

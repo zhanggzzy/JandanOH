@@ -1,0 +1,50 @@
+import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { window } from '@kit.ArkUI';
+import { AppPreferences, STORAGE_NSFW_ENABLED, STORAGE_SHOW_BEAUTY } from '../services/AppPreferences';
+
+const DOMAIN = 0x0000;
+
+export default class EntryAbility extends UIAbility {
+  onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    try {
+      this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
+    } catch (_e) {
+      // older SDK may not support; ignore
+    }
+    // 默认值先占位，Preferences 异步加载后覆盖
+    AppStorage.setOrCreate(STORAGE_SHOW_BEAUTY, false);
+    AppStorage.setOrCreate(STORAGE_NSFW_ENABLED, false);
+    AppPreferences.init(this.context).then(() => {
+      hilog.info(DOMAIN, 'JandanOH', 'AppPreferences ready');
+    }).catch((e: Error) => {
+      hilog.error(DOMAIN, 'JandanOH', 'AppPreferences init failed %{public}s', e.message ?? '');
+    });
+    hilog.info(DOMAIN, 'JandanOH', 'Ability onCreate');
+  }
+
+  onDestroy(): void {
+    hilog.info(DOMAIN, 'JandanOH', 'Ability onDestroy');
+  }
+
+  onWindowStageCreate(windowStage: window.WindowStage): void {
+    hilog.info(DOMAIN, 'JandanOH', 'onWindowStageCreate');
+    windowStage.loadContent('pages/Index', (err) => {
+      if (err.code) {
+        hilog.error(DOMAIN, 'JandanOH', 'loadContent failed %{public}s', JSON.stringify(err));
+        return;
+      }
+      hilog.info(DOMAIN, 'JandanOH', 'loadContent ok');
+    });
+  }
+
+  onWindowStageDestroy(): void {
+    hilog.info(DOMAIN, 'JandanOH', 'onWindowStageDestroy');
+  }
+
+  onForeground(): void {
+  }
+
+  onBackground(): void {
+  }
+}
