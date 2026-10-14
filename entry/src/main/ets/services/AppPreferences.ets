@@ -1,18 +1,27 @@
 import preferences from '@ohos.data.preferences';
 import { common } from '@kit.AbilityKit';
 import { VoteStore } from './VoteStore';
+import {
+  DEFAULT_HOME_TABS,
+  homeTabsToJson,
+  normalizeHomeTabs,
+  parseHomeTabsJson
+} from '../constants/HomeTabConfig';
 
 const STORE_NAME: string = 'jandan_oh_prefs';
 export const KEY_SHOW_BEAUTY: string = 'show_beauty';
 export const KEY_NSFW_ENABLED: string = 'nsfw_enabled';
 export const KEY_VOTED_MAP: string = 'voted_ids';
+export const KEY_HOME_TABS: string = 'home_tabs';
 
 /** AppStorage keys（Index / Settings 联动） */
 export const STORAGE_SHOW_BEAUTY: string = 'pref_show_beauty';
 export const STORAGE_NSFW_ENABLED: string = 'pref_nsfw_enabled';
+/** JSON 字符串数组，如 ["pic","news","more"] */
+export const STORAGE_HOME_TABS: string = 'pref_home_tabs';
 
 /**
- * Preferences 持久化：NSFW / 女装开关 + 已投票 id
+ * Preferences 持久化：NSFW / 女装开关 + 已投票 id + 首页底部标签
  * EntryAbility.onCreate 中 init；组件内也可 ensureInit(getContext(this))
  */
 export class AppPreferences {
@@ -35,8 +44,14 @@ export class AppPreferences {
     AppPreferences.prefs = await preferences.getPreferences(context, STORE_NAME);
     const showBeauty = (await AppPreferences.prefs.get(KEY_SHOW_BEAUTY, false)) as boolean;
     const nsfw = (await AppPreferences.prefs.get(KEY_NSFW_ENABLED, false)) as boolean;
+    const homeTabsRaw = (await AppPreferences.prefs.get(
+      KEY_HOME_TABS,
+      homeTabsToJson(DEFAULT_HOME_TABS)
+    )) as string;
+    const homeTabsJson = homeTabsToJson(parseHomeTabsJson(homeTabsRaw));
     AppStorage.setOrCreate(STORAGE_SHOW_BEAUTY, showBeauty);
     AppStorage.setOrCreate(STORAGE_NSFW_ENABLED, nsfw);
+    AppStorage.setOrCreate(STORAGE_HOME_TABS, homeTabsJson);
     const votedRaw = (await AppPreferences.prefs.get(KEY_VOTED_MAP, '{}')) as string;
     VoteStore.loadFromJson(votedRaw);
   }
@@ -64,6 +79,23 @@ export class AppPreferences {
     await p.put(KEY_NSFW_ENABLED, value);
     await p.flush();
     AppStorage.setOrCreate(STORAGE_NSFW_ENABLED, value);
+  }
+
+  static getHomeTabs(): string[] {
+    const raw = AppStorage.get<string>(STORAGE_HOME_TABS);
+    if (raw === undefined || raw.length === 0) {
+      return DEFAULT_HOME_TABS.slice();
+    }
+    return parseHomeTabsJson(raw);
+  }
+
+  static async setHomeTabs(tabs: string[]): Promise<void> {
+    const normalized = normalizeHomeTabs(tabs);
+    const json = homeTabsToJson(normalized);
+    const p = AppPreferences.requirePrefs();
+    await p.put(KEY_HOME_TABS, json);
+    await p.flush();
+    AppStorage.setOrCreate(STORAGE_HOME_TABS, json);
   }
 
   static async persistVotedMap(): Promise<void> {
