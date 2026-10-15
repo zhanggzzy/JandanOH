@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 (2026-10-15)
+
+- **自定义 ImageViewer**：重写 `ImageViewerPage` + `ZoomableImage`（不依赖 `@ohos/photoview`）
+- 手势：捏合 1–5×（绕中心）；双击 1↔2.5×（长图：宽铺满 ↔ 顶对齐细节）；放大/长图平移 + 边缘阻尼；scale≈1 下滑关闭（阈值 120vp，跟随+淡出）；单击切换顶栏；横向翻页（放大时先平移，过边缘再翻页）
+- 长图：高/宽 ≥2，宽度铺满、顶对齐、纵向浏览
+- 多图：`Swiper` + `cachedCount≥1`；翻页复位缩放；顶栏关闭 + index/total；沉浸黑底；状态栏浅色图标；安全区避让
+- 预取当前±1 解码缓存（`ImageViewerCache`）；加载中 / 失败重试；空 urls 自动返回
+- **不做**：保存到相册、共享元素转场（留给后续版本）
+
+
 ## 0.3.2 (2026-10-15)
 
 - **底栏白条根因**：ArkUI `List`/`WaterFlow` 的 `.padding({ bottom })` 会整体上移视口，在悬浮胶囊上方画出固定实心托盘；改为 `.contentEndOffset(contentBottomPadVp)` 做滚动末留白，内容可滚到胶囊下方透视
