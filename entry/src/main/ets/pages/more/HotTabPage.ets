@@ -4,6 +4,7 @@ import { FeedCard } from '../../components/FeedCard';
 import { LoadingView } from '../../components/LoadingView';
 import { EmptyView } from '../../components/EmptyView';
 import { FeedPreload } from '../../services/FeedPreload';
+import { STORAGE_CONTENT_BOTTOM_PAD_VP } from '../../services/AppPreferences';
 
 interface HotTypeOption {
   key: string;
@@ -15,6 +16,7 @@ interface HotTypeOption {
  */
 @Component
 export struct HotTabPage {
+  @StorageProp(STORAGE_CONTENT_BOTTOM_PAD_VP) contentBottomPadVp: number = 80;
   @State topType: string = '4hr';
   @State items: CommentItem[] = [];
   @State loading: boolean = true;
@@ -136,7 +138,7 @@ export struct HotTabPage {
           }
           .width('100%')
           .height('100%')
-          .padding({ left: 12, right: 12 })
+          .padding({ left: 12, right: 12, bottom: this.contentBottomPadVp })
           .edgeEffect(EdgeEffect.Spring)
           .scrollBar(BarState.Off)
         }

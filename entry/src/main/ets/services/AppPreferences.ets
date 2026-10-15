@@ -21,6 +21,12 @@ export const STORAGE_NSFW_ENABLED: string = 'pref_nsfw_enabled';
 export const STORAGE_HOME_TABS: string = 'pref_home_tabs';
 /** 当前首页 Tab key（预取 / 回前台） */
 export const STORAGE_CURRENT_TAB: string = 'pref_current_tab';
+/** 状态栏高度（px），沉浸式顶栏 inset；UI 侧 px2vp */
+export const STORAGE_STATUS_BAR_PX: string = 'ui_status_bar_px';
+/** 底部导航指示条高度（px）；UI 侧 px2vp */
+export const STORAGE_NAV_INDICATOR_PX: string = 'ui_nav_indicator_px';
+/** 首页列表底部滚动留白（vp），让出悬浮底栏且不画实心托盘 */
+export const STORAGE_CONTENT_BOTTOM_PAD_VP: string = 'ui_content_bottom_pad_vp';
 
 /**
  * Preferences 持久化：NSFW / 女装开关 + 已投票 id + 首页底部标签

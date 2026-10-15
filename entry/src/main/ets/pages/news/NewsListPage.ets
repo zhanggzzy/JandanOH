@@ -3,9 +3,11 @@ import { NewsCard } from '../../components/NewsCard';
 import { LoadingView } from '../../components/LoadingView';
 import { EmptyView } from '../../components/EmptyView';
 import { NewsPost } from '../../models/NewsPost';
+import { STORAGE_CONTENT_BOTTOM_PAD_VP } from '../../services/AppPreferences';
 
 @Component
 export struct NewsListPage {
+  @StorageProp(STORAGE_CONTENT_BOTTOM_PAD_VP) contentBottomPadVp: number = 80;
   @State private vm: NewsViewModel = new NewsViewModel();
 
   aboutToAppear(): void {
@@ -72,7 +74,7 @@ export struct NewsListPage {
           }
           .width('100%')
           .height('100%')
-          .padding({ left: 12, right: 12 })
+          .padding({ left: 12, right: 12, bottom: this.contentBottomPadVp })
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring)
         }

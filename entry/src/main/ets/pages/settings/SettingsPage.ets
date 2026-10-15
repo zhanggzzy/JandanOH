@@ -5,7 +5,8 @@ import {
   AppPreferences,
   STORAGE_HOME_TABS,
   STORAGE_NSFW_ENABLED,
-  STORAGE_SHOW_BEAUTY
+  STORAGE_SHOW_BEAUTY,
+  STORAGE_STATUS_BAR_PX
 } from '../../services/AppPreferences';
 import {
   allSelectableHomeTabs,
@@ -28,12 +29,28 @@ struct SettingsPage {
   @StorageLink(STORAGE_SHOW_BEAUTY) showBeauty: boolean = false;
   @StorageLink(STORAGE_NSFW_ENABLED) nsfwEnabled: boolean = false;
   @StorageLink(STORAGE_HOME_TABS) homeTabsJson: string = '[]';
+  @StorageLink(STORAGE_STATUS_BAR_PX) statusBarPx: number = 0;
   /** 拒绝超限切换时强制重建 Toggle */
   @State private tabToggleEpoch: number = 0;
+  @State private topInsetVp: number = 0;
 
   aboutToAppear(): void {
     const ctx = getContext(this) as common.UIAbilityContext;
     AppPreferences.ensureInit(ctx).catch(() => {});
+    this.syncTopInset();
+  }
+
+  aboutToUpdate(): void {
+    this.syncTopInset();
+  }
+
+  private syncTopInset(): void {
+    try {
+      const vp = this.getUIContext().px2vp(this.statusBarPx);
+      this.topInsetVp = vp > 0 ? vp : 0;
+    } catch (_e) {
+      this.topInsetVp = 0;
+    }
   }
 
   private enabledKeys(): string[] {
@@ -147,8 +164,8 @@ struct SettingsPage {
           .fontSize(16)
       }
       .width('100%')
-      .height(56)
-      .padding({ left: 16, right: 16 })
+      .height(56 + this.topInsetVp)
+      .padding({ left: 16, right: 16, top: this.topInsetVp })
       .backgroundColor($r('app.color.card_background'))
 
       Scroll() {
@@ -343,6 +360,6 @@ struct SettingsPage {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.page_background'))
-    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 }

@@ -5,8 +5,11 @@ import {
   AppPreferences,
   STORAGE_CURRENT_TAB,
   STORAGE_HOME_TABS,
+  STORAGE_CONTENT_BOTTOM_PAD_VP,
+  STORAGE_NAV_INDICATOR_PX,
   STORAGE_NSFW_ENABLED,
-  STORAGE_SHOW_BEAUTY
+  STORAGE_SHOW_BEAUTY,
+  STORAGE_STATUS_BAR_PX
 } from '../services/AppPreferences';
 import { DEFAULT_HOME_TABS, homeTabsToJson } from '../constants/HomeTabConfig';
 import { FeedPreload } from '../services/FeedPreload';
@@ -25,6 +28,9 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate(STORAGE_NSFW_ENABLED, false);
     AppStorage.setOrCreate(STORAGE_HOME_TABS, homeTabsToJson(DEFAULT_HOME_TABS));
     AppStorage.setOrCreate(STORAGE_CURRENT_TAB, DEFAULT_HOME_TABS[0]);
+    AppStorage.setOrCreate(STORAGE_STATUS_BAR_PX, 0);
+    AppStorage.setOrCreate(STORAGE_NAV_INDICATOR_PX, 0);
+    AppStorage.setOrCreate(STORAGE_CONTENT_BOTTOM_PAD_VP, 80);
     AppPreferences.init(this.context).then(() => {
       hilog.info(DOMAIN, 'JandanOH', 'AppPreferences ready');
       FeedPreload.prefetchFromAppStorage().then(() => {
@@ -66,6 +72,19 @@ export default class EntryAbility extends UIAbility {
         } catch (_e) {
           // optional styling
         }
+        // 沉浸式：发布状态栏 / 导航指示条高度（px），页面再换算 vp
+        EntryAbility.publishAvoidAreasPx(win);
+        try {
+          win.on('avoidAreaChange', (data: window.AvoidAreaOptions) => {
+            if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
+              AppStorage.setOrCreate(STORAGE_STATUS_BAR_PX, data.area.topRect.height);
+            } else if (data.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
+              AppStorage.setOrCreate(STORAGE_NAV_INDICATOR_PX, data.area.bottomRect.height);
+            }
+          });
+        } catch (_e) {
+          // older runtime may lack listener
+        }
       }).catch((e: Error) => {
         hilog.warn(DOMAIN, 'JandanOH', 'getMainWindow failed %{public}s', e.message ?? '');
       });
@@ -86,5 +105,21 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+  }
+
+  /** 将避让区高度写入 AppStorage（单位 px，UI 侧 px2vp） */
+  private static publishAvoidAreasPx(win: window.Window): void {
+    try {
+      const sys = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      AppStorage.setOrCreate(STORAGE_STATUS_BAR_PX, sys.topRect.height);
+    } catch (_e) {
+      AppStorage.setOrCreate(STORAGE_STATUS_BAR_PX, 0);
+    }
+    try {
+      const nav = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+      AppStorage.setOrCreate(STORAGE_NAV_INDICATOR_PX, nav.bottomRect.height);
+    } catch (_e) {
+      AppStorage.setOrCreate(STORAGE_NAV_INDICATOR_PX, 0);
+    }
   }
 }

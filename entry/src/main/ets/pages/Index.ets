@@ -2,8 +2,11 @@ import { BottomNavItem } from '../components/BottomNavItem';
 import { TabPageHost } from '../components/TabPageHost';
 import {
   AppPreferences,
+  STORAGE_CONTENT_BOTTOM_PAD_VP,
   STORAGE_CURRENT_TAB,
-  STORAGE_HOME_TABS
+  STORAGE_HOME_TABS,
+  STORAGE_NAV_INDICATOR_PX,
+  STORAGE_STATUS_BAR_PX
 } from '../services/AppPreferences';
 import {
   DEFAULT_HOME_TABS,
@@ -31,18 +34,25 @@ const FLOAT_RADIUS_VP: number = 30;
 const FLOAT_MAX_WIDTH_VP: number = 340;
 /** 单项理想宽度 */
 const ITEM_IDEAL_VP: number = 68;
+/** 顶栏内容行高度（不含状态栏 inset） */
+const TOP_BAR_CONTENT_VP: number = 48;
 
 /**
  * 主页：顶栏标题 + 右上角设置；毛玻璃悬浮底栏（仅已选板块）
  * 默认：热榜 → 无聊图 → 新鲜事 → 段子；1 个 Tab 时隐藏底栏
  * 相邻 Tab 左右滑动（Swiper）；启动/切入时预取当前与邻页
+ * 沉浸式：顶栏 pad 状态栏；底栏半透明毛玻璃悬浮，列表延伸至底边可透视
  */
 @Entry
 @Component
 struct Index {
   @StorageLink(STORAGE_HOME_TABS) homeTabsJson: string = JSON.stringify(DEFAULT_HOME_TABS);
+  /** EntryAbility 写入的避让区高度（px） */
+  @StorageLink(STORAGE_STATUS_BAR_PX) statusBarPx: number = 0;
+  @StorageLink(STORAGE_NAV_INDICATOR_PX) navIndicatorPx: number = 0;
   @State currentKey: string = HOME_TAB_PIC;
   @State currentIndex: number = 0;
+  @State topInsetVp: number = 0;
   @State bottomInsetVp: number = 0;
   @State screenWidthVp: number = 390;
   private tabSwiper: SwiperController = new SwiperController();
@@ -55,11 +65,14 @@ struct Index {
     }).catch(() => {
       this.syncCurrentKey();
     });
-    this.refreshBottomInset(ctx);
+    this.applyInsetsFromStorage();
+    this.refreshSafeInsets(ctx);
   }
 
   aboutToUpdate(): void {
     this.syncCurrentKey();
+    this.applyInsetsFromStorage();
+    this.publishContentBottomPad();
   }
 
   private enabledTabs(): string[] {
@@ -89,30 +102,54 @@ struct Index {
     AppStorage.setOrCreate(STORAGE_CURRENT_TAB, this.currentKey);
   }
 
-  private refreshBottomInset(ctx: common.UIAbilityContext): void {
+  /** 将 AppStorage 中的 px 避让高度换算为 vp */
+  private applyInsetsFromStorage(): void {
+    try {
+      const ui = this.getUIContext();
+      const top = ui.px2vp(this.statusBarPx);
+      const bottom = ui.px2vp(this.navIndicatorPx);
+      this.topInsetVp = top > 0 ? top : 0;
+      this.bottomInsetVp = bottom > 0 ? bottom : 0;
+    } catch (_e) {
+      // keep previous
+    }
+    this.publishContentBottomPad();
+  }
+
+  private refreshSafeInsets(ctx: common.UIAbilityContext): void {
     try {
       window.getLastWindow(ctx).then((win: window.Window) => {
         try {
-          const area = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-          const px = area.bottomRect.height;
-          const vp = this.getUIContext().px2vp(px);
-          this.bottomInsetVp = vp > 0 ? vp : 0;
+          const sys = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+          AppStorage.setOrCreate(STORAGE_STATUS_BAR_PX, sys.topRect.height);
         } catch (_e) {
-          this.bottomInsetVp = 0;
+          // keep
         }
+        try {
+          const nav = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+          AppStorage.setOrCreate(STORAGE_NAV_INDICATOR_PX, nav.bottomRect.height);
+        } catch (_e) {
+          // keep
+        }
+        this.applyInsetsFromStorage();
       }).catch(() => {
-        this.bottomInsetVp = 0;
+        this.applyInsetsFromStorage();
       });
     } catch (_e) {
-      this.bottomInsetVp = 0;
+      this.applyInsetsFromStorage();
     }
   }
 
+  /** 列表滚动留白：仅用于 List padding，不在根 Column 画实心托盘 */
   private contentBottomPad(): number {
     if (!this.showBottomBar()) {
       return this.bottomInsetVp + CONTENT_GAP_VP;
     }
     return BOTTOM_BAR_CONTENT_VP + FLOAT_BOTTOM_MARGIN_VP + this.bottomInsetVp + CONTENT_GAP_VP;
+  }
+
+  private publishContentBottomPad(): void {
+    AppStorage.setOrCreate(STORAGE_CONTENT_BOTTOM_PAD_VP, this.contentBottomPad());
   }
 
   private capsuleWidth(): number {
@@ -195,8 +232,12 @@ struct Index {
         })
     }
     .width('100%')
-    .height(48)
-    .padding({ left: 16, right: 8 })
+    .height(TOP_BAR_CONTENT_VP + this.topInsetVp)
+    .padding({
+      left: 16,
+      right: 8,
+      top: this.topInsetVp
+    })
     .backgroundColor($r('app.color.card_background'))
   }
 
@@ -222,45 +263,54 @@ struct Index {
 
   @Builder
   FrostedBottomBar() {
+    // 全宽透明行：只居中放置胶囊，左右/底下不铺实色托盘
     Row() {
-      ForEach(this.enabledTabs(), (key: string) => {
-        BottomNavItem({
-          tabKey: key,
-          title: homeTabTitle(key),
-          symbol: homeTabSymbol(key),
-          selected: this.currentKey === key,
-          onSelect: (k: string) => {
-            this.selectTab(k);
-          }
-        })
-      }, (key: string) => `tab-${key}`)
+      Row() {
+        ForEach(this.enabledTabs(), (key: string) => {
+          BottomNavItem({
+            tabKey: key,
+            title: homeTabTitle(key),
+            symbol: homeTabSymbol(key),
+            selected: this.currentKey === key,
+            onSelect: (k: string) => {
+              this.selectTab(k);
+            }
+          })
+        }, (key: string) => `tab-${key}`)
+      }
+      .width(this.capsuleWidth())
+      .height(BOTTOM_BAR_CONTENT_VP)
+      .padding({ left: 4, right: 4 })
+      .borderRadius(FLOAT_RADIUS_VP)
+      .clip(true)
+      .backgroundColor('#66FFFFFF')
+      .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+      .shadow({
+        radius: 16,
+        color: '#1A000000',
+        offsetX: 0,
+        offsetY: 4
+      })
     }
-    .width(this.capsuleWidth())
-    .height(BOTTOM_BAR_CONTENT_VP)
-    .padding({ left: 4, right: 4 })
-    .margin({
+    .width('100%')
+    .justifyContent(FlexAlign.Center)
+    .padding({
+      left: FLOAT_SIDE_MARGIN_VP,
+      right: FLOAT_SIDE_MARGIN_VP,
       bottom: this.bottomInsetVp + FLOAT_BOTTOM_MARGIN_VP
     })
-    .borderRadius(FLOAT_RADIUS_VP)
-    .backgroundColor('#99FFFFFF')
-    .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-    .shadow({
-      radius: 16,
-      color: '#1A000000',
-      offsetX: 0,
-      offsetY: 4
-    })
+    .hitTestBehavior(HitTestMode.Transparent)
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
+      // 内容铺满屏高（含底栏下方），列表自带 bottom pad 滚动让位；无实心 dock
       Column() {
         this.TopBar()
         this.TabSwiperBody()
       }
       .width('100%')
       .height('100%')
-      .padding({ bottom: this.contentBottomPad() })
       .backgroundColor($r('app.color.page_background'))
 
       if (this.showBottomBar()) {
@@ -269,13 +319,13 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.page_background'))
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .onAreaChange((_o: Area, n: Area) => {
       const w = Number(n.width);
       if (!Number.isNaN(w) && w > 0) {
         this.screenWidthVp = w;
       }
+      this.applyInsetsFromStorage();
     })
   }
 }

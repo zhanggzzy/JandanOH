@@ -6,6 +6,7 @@ import { EmptyView } from '../../components/EmptyView';
 import { CommentItem } from '../../models/CommentItem';
 import { CategoryIds } from '../../services/CategoryIds';
 import { BreakpointUtil } from '../../utils/BreakpointUtil';
+import { STORAGE_CONTENT_BOTTOM_PAD_VP } from '../../services/AppPreferences';
 
 /**
  * 可复用社区流列表（无聊图 / 段子 / 树洞 / 随手拍 / 问答 / 女装）
@@ -15,6 +16,7 @@ import { BreakpointUtil } from '../../utils/BreakpointUtil';
 export struct FeedListPage {
   @Prop postId: number = CategoryIds.PIC;
   @Prop maskNsfw: boolean = false;
+  @StorageProp(STORAGE_CONTENT_BOTTOM_PAD_VP) contentBottomPadVp: number = 80;
   @State private vm: FeedViewModel = new FeedViewModel(CategoryIds.PIC);
   @State private ready: boolean = false;
   /** 当前列数：1=List，2/3=WaterFlow */
@@ -80,7 +82,7 @@ export struct FeedListPage {
       }
       .width('100%')
       .height('100%')
-      .padding({ left: 12, right: 12 })
+      .padding({ left: 12, right: 12, bottom: this.contentBottomPadVp })
       .edgeEffect(EdgeEffect.Spring)
       .scrollBar(BarState.Off)
     }
@@ -114,7 +116,7 @@ export struct FeedListPage {
       .columnsTemplate(BreakpointUtil.columnsTemplate(this.columns))
       .columnsGap(8)
       .rowsGap(8)
-      .padding(12)
+      .padding({ left: 12, right: 12, top: 12, bottom: this.contentBottomPadVp })
       .width('100%')
       .height('100%')
       .edgeEffect(EdgeEffect.Spring)
