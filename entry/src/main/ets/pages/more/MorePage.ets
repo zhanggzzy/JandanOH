@@ -7,7 +7,7 @@ import router from '@ohos.router';
 
 /**
  * 「更多」已从底栏移除；本页仅保留女装入口（兼容旧路由 / 深链）。
- * 日常请从设置「打开女装板块」进入。
+ * 日常请在设置「首页底部标签」勾选女装进入主栏。
  */
 @Component
 export struct MorePage {
@@ -33,7 +33,7 @@ export struct MorePage {
         .margin({ left: 16, top: 16, bottom: 8 })
         .alignSelf(ItemAlign.Start)
 
-      Text('热榜 / 随手拍 / 问答等可在设置中加入底部导航。女装不进主栏。')
+      Text('热榜 / 随手拍 / 问答 / 女装等可在设置「首页底部标签」中勾选加入底部导航。')
         .fontSize(12)
         .fontColor($r('app.color.secondary_text'))
         .margin({ left: 16, right: 16, bottom: 16 })
@@ -54,7 +54,7 @@ export struct MorePage {
                 .backgroundColor($r('app.color.accent'))
                 .borderRadius(4)
             }
-            Text(`post_id ${CategoryIds.BEAUTY} · 设置中开启`)
+            Text(`post_id ${CategoryIds.BEAUTY} · 亦可加入底栏`)
               .fontSize(12)
               .fontColor($r('app.color.secondary_text'))
               .margin({ top: 4 })

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 (2026-10-15)
+
+- **底栏白条根因**：ArkUI `List`/`WaterFlow` 的 `.padding({ bottom })` 会整体上移视口，在悬浮胶囊上方画出固定实心托盘；改为 `.contentEndOffset(contentBottomPadVp)` 做滚动末留白，内容可滚到胶囊下方透视
+- Index：外层底栏 Row 显式透明；内容 Column `expandSafeArea(BOTTOM)`；Stack 背景透明
+- **女装并入首页标签**：去掉设置里单独「显示女装」开关；在「首页底部标签」勾选女装，开启前弹出成人内容确认框；`show_beauty` 与底栏是否含 beauty 同步
+
 ## 0.3.1 (2026-10-15)
 
 - **状态栏避让**：沉浸式全屏下用 `TYPE_SYSTEM` 顶栏 inset（顶栏/设置页标题行从状态栏下方开始）

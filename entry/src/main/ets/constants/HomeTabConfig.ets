@@ -4,7 +4,7 @@ import { CategoryIds } from '../services/CategoryIds';
  * 首页底部标签配置
  * 默认顺序：热榜 → 无聊图 → 新鲜事 → 段子
  * 底部栏 1–5 个；恰好 1 个时隐藏底栏；设置页勾选 + ↑↓ 排序
- * 「更多」已移除；女装仍不进主栏（设置开启后单独入口）
+ * 「更多」已移除；女装可进主栏（设置勾选，开启前成人内容确认）
  */
 
 export const HOME_TAB_HOT: string = 'hot';
@@ -14,6 +14,8 @@ export const HOME_TAB_DUAN: string = 'duan';
 export const HOME_TAB_TREEHOLE: string = 'treehole';
 export const HOME_TAB_OOXX: string = 'ooxx';
 export const HOME_TAB_QA: string = 'qa';
+/** 女装（NSFW）；默认不在 DEFAULT_HOME_TABS */
+export const HOME_TAB_BEAUTY: string = 'beauty';
 /** @deprecated 已移除主栏；normalize 时剔除 */
 export const HOME_TAB_MORE: string = 'more';
 
@@ -32,7 +34,7 @@ export interface HomeTabMeta {
   symbol: Resource;
 }
 
-/** 设置页可选项（可进主栏的全部板块；不含「更多」、不含女装） */
+/** 设置页可选项（可进主栏的全部板块；不含「更多」；含女装） */
 export function allSelectableHomeTabs(): HomeTabMeta[] {
   return [
     { key: HOME_TAB_HOT, title: '热榜', symbol: $r('sys.symbol.star_fill') },
@@ -42,6 +44,7 @@ export function allSelectableHomeTabs(): HomeTabMeta[] {
     { key: HOME_TAB_TREEHOLE, title: '树洞', symbol: $r('sys.symbol.ellipsis_message') },
     { key: HOME_TAB_OOXX, title: '随手拍', symbol: $r('sys.symbol.camera') },
     { key: HOME_TAB_QA, title: '问答', symbol: $r('sys.symbol.questionmark_circle') },
+    { key: HOME_TAB_BEAUTY, title: '女装', symbol: $r('sys.symbol.person') },
   ];
 }
 
@@ -82,13 +85,16 @@ export function homeTabPostId(key: string): number {
   if (key === HOME_TAB_QA) {
     return CategoryIds.QA;
   }
+  if (key === HOME_TAB_BEAUTY) {
+    return CategoryIds.BEAUTY;
+  }
   return 0;
 }
 
 function isAllowedTab(key: string): boolean {
   const allowed: string[] = [
     HOME_TAB_HOT, HOME_TAB_NEWS, HOME_TAB_PIC, HOME_TAB_DUAN,
-    HOME_TAB_TREEHOLE, HOME_TAB_OOXX, HOME_TAB_QA
+    HOME_TAB_TREEHOLE, HOME_TAB_OOXX, HOME_TAB_QA, HOME_TAB_BEAUTY
   ];
   for (let i = 0; i < allowed.length; i++) {
     if (allowed[i] === key) {

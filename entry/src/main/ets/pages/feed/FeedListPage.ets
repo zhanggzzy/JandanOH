@@ -79,10 +79,16 @@ export struct FeedListPage {
         .onAppear(() => {
           this.vm.loadMore();
         })
+
+        // 滚动末透明占位：勿用 List.padding(bottom)（会整体上移视口画实心托盘）
+        ListItem() {
+          Column().width('100%').height(this.contentBottomPadVp)
+        }
+        .width('100%')
       }
       .width('100%')
       .height('100%')
-      .padding({ left: 12, right: 12, bottom: this.contentBottomPadVp })
+      .padding({ left: 12, right: 12 })
       .edgeEffect(EdgeEffect.Spring)
       .scrollBar(BarState.Off)
     }
@@ -112,11 +118,16 @@ export struct FeedListPage {
         .onAppear(() => {
           this.vm.loadMore();
         })
+
+        FlowItem() {
+          Column().width('100%').height(this.contentBottomPadVp)
+        }
+        .width('100%')
       }
       .columnsTemplate(BreakpointUtil.columnsTemplate(this.columns))
       .columnsGap(8)
       .rowsGap(8)
-      .padding({ left: 12, right: 12, top: 12, bottom: this.contentBottomPadVp })
+      .padding({ left: 12, right: 12, top: 12 })
       .width('100%')
       .height('100%')
       .edgeEffect(EdgeEffect.Spring)

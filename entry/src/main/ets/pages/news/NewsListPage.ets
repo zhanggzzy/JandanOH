@@ -71,10 +71,15 @@ export struct NewsListPage {
             .onAppear(() => {
               this.vm.loadMore();
             })
+
+            ListItem() {
+              Column().width('100%').height(this.contentBottomPadVp)
+            }
+            .width('100%')
           }
           .width('100%')
           .height('100%')
-          .padding({ left: 12, right: 12, bottom: this.contentBottomPadVp })
+          .padding({ left: 12, right: 12 })
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring)
         }

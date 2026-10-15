@@ -140,7 +140,7 @@ struct Index {
     }
   }
 
-  /** 列表滚动留白：仅用于 List padding，不在根 Column 画实心托盘 */
+  /** 列表滚动末留白高度：供末尾透明 ListItem 占位，不在根 Column / List.padding 画实心托盘 */
   private contentBottomPad(): number {
     if (!this.showBottomBar()) {
       return this.bottomInsetVp + CONTENT_GAP_VP;
@@ -299,6 +299,7 @@ struct Index {
       right: FLOAT_SIDE_MARGIN_VP,
       bottom: this.bottomInsetVp + FLOAT_BOTTOM_MARGIN_VP
     })
+    .backgroundColor(Color.Transparent)
     .hitTestBehavior(HitTestMode.Transparent)
   }
 
@@ -312,6 +313,8 @@ struct Index {
       .width('100%')
       .height('100%')
       .backgroundColor($r('app.color.page_background'))
+      // 内容列延伸进底安全区，列表可滚到胶囊下方；勿再 Column.padding(bottom) 画托盘
+      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
 
       if (this.showBottomBar()) {
         this.FrostedBottomBar()
@@ -319,6 +322,7 @@ struct Index {
     }
     .width('100%')
     .height('100%')
+    .backgroundColor(Color.Transparent)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .onAreaChange((_o: Area, n: Area) => {
       const w = Number(n.width);

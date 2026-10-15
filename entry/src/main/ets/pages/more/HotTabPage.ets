@@ -135,10 +135,15 @@ export struct HotTabPage {
               }
               .width('100%')
             }, (item: CommentItem) => `hot-${this.topType}-${item.id}`)
+
+            ListItem() {
+              Column().width('100%').height(this.contentBottomPadVp)
+            }
+            .width('100%')
           }
           .width('100%')
           .height('100%')
-          .padding({ left: 12, right: 12, bottom: this.contentBottomPadVp })
+          .padding({ left: 12, right: 12 })
           .edgeEffect(EdgeEffect.Spring)
           .scrollBar(BarState.Off)
         }

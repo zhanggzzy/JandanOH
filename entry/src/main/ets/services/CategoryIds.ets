@@ -1,6 +1,6 @@
 /**
  * 板块 post_id（现网实测，见 docs/research.md）
- * 女装 BEAUTY 默认不进主 Tab；设置开启后从设置页进入
+ * 女装 BEAUTY 默认不在底栏；设置「首页底部标签」勾选后进主栏（开启前确认）
  */
 export class CategoryIds {
   static readonly PIC: number = 26402;       // 无聊图

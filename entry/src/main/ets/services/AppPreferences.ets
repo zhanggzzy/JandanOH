@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { VoteStore } from './VoteStore';
 import {
   DEFAULT_HOME_TABS,
+  HOME_TAB_BEAUTY,
   homeTabsToJson,
   normalizeHomeTabs,
   parseHomeTabsJson
@@ -25,11 +26,11 @@ export const STORAGE_CURRENT_TAB: string = 'pref_current_tab';
 export const STORAGE_STATUS_BAR_PX: string = 'ui_status_bar_px';
 /** 底部导航指示条高度（px）；UI 侧 px2vp */
 export const STORAGE_NAV_INDICATOR_PX: string = 'ui_nav_indicator_px';
-/** 首页列表底部滚动留白（vp），让出悬浮底栏且不画实心托盘 */
+/** 首页列表底部滚动留白高度（vp），供末尾透明占位；勿用 List.padding(bottom) 以免实心托盘 */
 export const STORAGE_CONTENT_BOTTOM_PAD_VP: string = 'ui_content_bottom_pad_vp';
 
 /**
- * Preferences 持久化：NSFW / 女装开关 + 已投票 id + 首页底部标签
+ * Preferences 持久化：NSFW / 女装偏好（与底栏 beauty 同步）+ 已投票 id + 首页底部标签
  * EntryAbility.onCreate 中 init；组件内也可 ensureInit(getContext(this))
  */
 export class AppPreferences {
@@ -57,10 +58,17 @@ export class AppPreferences {
       homeTabsToJson(DEFAULT_HOME_TABS)
     )) as string;
     const homeTabsJson = homeTabsToJson(parseHomeTabsJson(homeTabsRaw));
-    AppStorage.setOrCreate(STORAGE_SHOW_BEAUTY, showBeauty);
+    const tabs = parseHomeTabsJson(homeTabsJson);
+    let beautyOn = showBeauty;
+    for (let i = 0; i < tabs.length; i++) {
+      if (tabs[i] === HOME_TAB_BEAUTY) {
+        beautyOn = true;
+        break;
+      }
+    }
+    AppStorage.setOrCreate(STORAGE_SHOW_BEAUTY, beautyOn);
     AppStorage.setOrCreate(STORAGE_NSFW_ENABLED, nsfw);
     AppStorage.setOrCreate(STORAGE_HOME_TABS, homeTabsJson);
-    const tabs = parseHomeTabsJson(homeTabsJson);
     const cur = AppStorage.get<string>(STORAGE_CURRENT_TAB);
     if (cur === undefined || cur.length === 0) {
       AppStorage.setOrCreate(STORAGE_CURRENT_TAB, tabs.length > 0 ? tabs[0] : DEFAULT_HOME_TABS[0]);
@@ -105,10 +113,19 @@ export class AppPreferences {
   static async setHomeTabs(tabs: string[]): Promise<void> {
     const normalized = normalizeHomeTabs(tabs);
     const json = homeTabsToJson(normalized);
+    let beautyOn = false;
+    for (let i = 0; i < normalized.length; i++) {
+      if (normalized[i] === HOME_TAB_BEAUTY) {
+        beautyOn = true;
+        break;
+      }
+    }
     const p = AppPreferences.requirePrefs();
     await p.put(KEY_HOME_TABS, json);
+    await p.put(KEY_SHOW_BEAUTY, beautyOn);
     await p.flush();
     AppStorage.setOrCreate(STORAGE_HOME_TABS, json);
+    AppStorage.setOrCreate(STORAGE_SHOW_BEAUTY, beautyOn);
   }
 
   static async persistVotedMap(): Promise<void> {

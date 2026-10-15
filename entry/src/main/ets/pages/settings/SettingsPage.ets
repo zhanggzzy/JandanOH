@@ -5,32 +5,29 @@ import {
   AppPreferences,
   STORAGE_HOME_TABS,
   STORAGE_NSFW_ENABLED,
-  STORAGE_SHOW_BEAUTY,
   STORAGE_STATUS_BAR_PX
 } from '../../services/AppPreferences';
 import {
   allSelectableHomeTabs,
+  HOME_TAB_BEAUTY,
   HOME_TAB_MAX,
   HOME_TAB_MIN,
   HomeTabMeta,
   homeTabTitle,
   moveHomeTab,
-  normalizeHomeTabs,
   parseHomeTabsJson
 } from '../../constants/HomeTabConfig';
-import { CategoryIds } from '../../services/CategoryIds';
 
 /**
- * 设置：NSFW / 女装 / 首页底部标签（勾选 + ↑↓ 排序，Preferences 持久化）
+ * 设置：NSFW / 首页底部标签（勾选 + ↑↓ 排序；女装并入标签勾选，开启前确认）
  */
 @Entry
 @Component
 struct SettingsPage {
-  @StorageLink(STORAGE_SHOW_BEAUTY) showBeauty: boolean = false;
   @StorageLink(STORAGE_NSFW_ENABLED) nsfwEnabled: boolean = false;
   @StorageLink(STORAGE_HOME_TABS) homeTabsJson: string = '[]';
   @StorageLink(STORAGE_STATUS_BAR_PX) statusBarPx: number = 0;
-  /** 拒绝超限切换时强制重建 Toggle */
+  /** 拒绝超限 / 取消确认时强制重建 Toggle */
   @State private tabToggleEpoch: number = 0;
   @State private topInsetVp: number = 0;
 
@@ -67,12 +64,13 @@ struct SettingsPage {
     return false;
   }
 
+
   private async persistTabs(next: string[]): Promise<void> {
-    const normalized = normalizeHomeTabs(next);
     try {
       const ctx = getContext(this) as common.UIAbilityContext;
       await AppPreferences.ensureInit(ctx);
-      await AppPreferences.setHomeTabs(normalized);
+      // setHomeTabs 会同步 show_beauty（底栏是否含女装）
+      await AppPreferences.setHomeTabs(next);
     } catch (_e) {
       AppStorage.setOrCreate(STORAGE_HOME_TABS, this.homeTabsJson);
     }
@@ -88,17 +86,7 @@ struct SettingsPage {
     }
   }
 
-  private async onBeautyChange(isOn: boolean): Promise<void> {
-    try {
-      const ctx = getContext(this) as common.UIAbilityContext;
-      await AppPreferences.ensureInit(ctx);
-      await AppPreferences.setShowBeauty(isOn);
-    } catch (_e) {
-      this.showBeauty = !isOn;
-    }
-  }
-
-  private async onHomeTabToggle(key: string, wantOn: boolean): Promise<void> {
+  private async applyHomeTabToggle(key: string, wantOn: boolean): Promise<void> {
     const current = this.enabledKeys();
     let next: string[] = [];
     if (wantOn) {
@@ -132,20 +120,41 @@ struct SettingsPage {
     await this.persistTabs(next);
   }
 
+  private onHomeTabToggle(key: string, wantOn: boolean): void {
+    if (wantOn && key === HOME_TAB_BEAUTY) {
+      // Toggle 已视觉打开：先回滚，确认后再真正写入
+      this.tabToggleEpoch = this.tabToggleEpoch + 1;
+      try {
+        AlertDialog.show({
+          title: '开启「女装」板块？',
+          message: '该板块含大量成人向内容，仅限成年人使用。未成年人请勿开启。确认后将加入底部导航。',
+          autoCancel: true,
+          alignment: DialogAlignment.Center,
+          primaryButton: {
+            value: '取消',
+            action: () => {
+              // epoch 已回滚 Toggle
+            }
+          },
+          secondaryButton: {
+            value: '确认开启',
+            fontColor: $r('app.color.accent'),
+            action: () => {
+              this.applyHomeTabToggle(HOME_TAB_BEAUTY, true);
+            }
+          }
+        });
+      } catch (_e) {
+        // 对话框不可用时不开启
+      }
+      return;
+    }
+    this.applyHomeTabToggle(key, wantOn);
+  }
+
   private async onReorder(from: number, to: number): Promise<void> {
     const next = moveHomeTab(this.enabledKeys(), from, to);
     await this.persistTabs(next);
-  }
-
-  private openBeauty(): void {
-    router.pushUrl({
-      url: 'pages/feed/FeedSectionPage',
-      params: {
-        postId: CategoryIds.BEAUTY,
-        title: '女装',
-        maskNsfw: !this.nsfwEnabled,
-      }
-    });
   }
 
   build() {
@@ -193,53 +202,12 @@ struct SettingsPage {
 
           Divider().color($r('app.color.divider'))
 
-          Row() {
-            Column() {
-              Text('显示「女装」板块')
-                .fontSize(15)
-                .fontColor($r('app.color.primary_text'))
-              Text('默认关闭。开启后可在下方进入（post_id=108629）。含大量成人向内容，请谨慎开启；未成年人请勿使用。女装不进底部导航。')
-                .fontSize(12)
-                .fontColor($r('app.color.secondary_text'))
-                .margin({ top: 4 })
-            }
-            .layoutWeight(1)
-            .alignItems(HorizontalAlign.Start)
-            Toggle({ type: ToggleType.Switch, isOn: this.showBeauty })
-              .selectedColor($r('app.color.accent'))
-              .onChange((isOn: boolean) => {
-                this.onBeautyChange(isOn);
-              })
-          }
-          .width('100%')
-          .padding(16)
-
-          if (this.showBeauty) {
-            Divider().color($r('app.color.divider'))
-            Row() {
-              Text('打开女装板块')
-                .fontSize(15)
-                .fontColor($r('app.color.accent'))
-              Blank()
-              Text('›')
-                .fontSize(18)
-                .fontColor($r('app.color.secondary_text'))
-            }
-            .width('100%')
-            .padding(16)
-            .onClick(() => {
-              this.openBeauty();
-            })
-          }
-
-          Divider().color($r('app.color.divider'))
-
           Column() {
             Text('首页底部标签')
               .fontSize(15)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.primary_text'))
-            Text(`勾选显示在底部毛玻璃导航上的板块（${HOME_TAB_MIN}–${HOME_TAB_MAX} 个）。下方「底栏顺序」可用 ↑↓ 调整。恰好 1 个时隐藏底栏。默认：热榜、无聊图、新鲜事、段子。`)
+            Text(`勾选显示在底部毛玻璃导航上的板块（${HOME_TAB_MIN}–${HOME_TAB_MAX} 个）。「女装」开启前会确认成人内容提示。下方「底栏顺序」可用 ↑↓ 调整。恰好 1 个时隐藏底栏。默认：热榜、无聊图、新鲜事、段子。`)
               .fontSize(12)
               .fontColor($r('app.color.secondary_text'))
               .margin({ top: 4 })
@@ -252,10 +220,19 @@ struct SettingsPage {
             Column() {
               Divider().color($r('app.color.divider'))
               Row() {
-                Text(meta.title)
-                  .fontSize(15)
-                  .fontColor($r('app.color.primary_text'))
-                  .layoutWeight(1)
+                Column() {
+                  Text(meta.title)
+                    .fontSize(15)
+                    .fontColor($r('app.color.primary_text'))
+                  if (meta.key === HOME_TAB_BEAUTY) {
+                    Text('成人向 · 开启前需确认')
+                      .fontSize(11)
+                      .fontColor($r('app.color.secondary_text'))
+                      .margin({ top: 2 })
+                  }
+                }
+                .layoutWeight(1)
+                .alignItems(HorizontalAlign.Start)
                 Toggle({ type: ToggleType.Switch, isOn: this.isTabOn(meta.key) })
                   .selectedColor($r('app.color.accent'))
                   .onChange((isOn: boolean) => {
