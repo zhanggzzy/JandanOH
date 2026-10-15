@@ -5,146 +5,86 @@ import {
 } from '../../services/AppPreferences';
 import router from '@ohos.router';
 
-interface MoreEntry {
-  title: string;
-  subtitle: string;
-  kind: string; // hot | feed
-  postId: number;
-  nsfw: boolean;
-}
-
 /**
- * 「更多」Tab：热榜 / 随手拍 / 问答 /（可选）女装
+ * 「更多」已从底栏移除；本页仅保留女装入口（兼容旧路由 / 深链）。
+ * 日常请从设置「打开女装板块」进入。
  */
 @Component
 export struct MorePage {
   @StorageLink(STORAGE_SHOW_BEAUTY) showBeauty: boolean = false;
   @StorageLink(STORAGE_NSFW_ENABLED) nsfwEnabled: boolean = false;
 
-  private baseEntries(): MoreEntry[] {
-    return [
-      {
-        title: '热榜',
-        subtitle: '4 小时 / 3 日图 / 7 日图',
-        kind: 'hot',
-        postId: 0,
-        nsfw: false,
-      },
-      {
-        title: '随手拍',
-        subtitle: `post_id ${CategoryIds.OOXX}（原 ooxx）`,
-        kind: 'feed',
-        postId: CategoryIds.OOXX,
-        nsfw: false,
-      },
-      {
-        title: '问答',
-        subtitle: `post_id ${CategoryIds.QA}`,
-        kind: 'feed',
-        postId: CategoryIds.QA,
-        nsfw: false,
-      },
-    ];
-  }
-
-  private entries(): MoreEntry[] {
-    const list = this.baseEntries();
-    if (this.showBeauty) {
-      list.push({
-        title: '女装',
-        subtitle: `post_id ${CategoryIds.BEAUTY} · NSFW，设置中开启`,
-        kind: 'feed',
-        postId: CategoryIds.BEAUTY,
-        nsfw: true,
-      });
-    }
-    return list;
-  }
-
-  private openEntry(entry: MoreEntry): void {
-    if (entry.kind === 'hot') {
-      router.pushUrl({ url: 'pages/more/HotListPage' });
-      return;
-    }
+  private openBeauty(): void {
     router.pushUrl({
       url: 'pages/feed/FeedSectionPage',
       params: {
-        postId: entry.postId,
-        title: entry.title,
-        maskNsfw: entry.nsfw && !this.nsfwEnabled,
+        postId: CategoryIds.BEAUTY,
+        title: '女装',
+        maskNsfw: !this.nsfwEnabled,
       }
     });
   }
 
   build() {
     Column() {
-      Text('更多板块')
+      Text('更多入口已收纳到「设置」')
         .fontSize(13)
         .fontColor($r('app.color.secondary_text'))
-        .margin({ left: 16, top: 12, bottom: 8 })
+        .margin({ left: 16, top: 16, bottom: 8 })
         .alignSelf(ItemAlign.Start)
 
-      List({ space: 0 }) {
-        ForEach(this.entries(), (entry: MoreEntry) => {
-          ListItem() {
-            Row() {
-              Column() {
-                Row({ space: 8 }) {
-                  Text(entry.title)
-                    .fontSize(16)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.primary_text'))
-                  if (entry.nsfw) {
-                    Text('NSFW')
-                      .fontSize(10)
-                      .fontColor(Color.White)
-                      .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-                      .backgroundColor($r('app.color.accent'))
-                      .borderRadius(4)
-                  }
-                }
-                Text(entry.subtitle)
-                  .fontSize(12)
-                  .fontColor($r('app.color.secondary_text'))
-                  .margin({ top: 4 })
-              }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start)
+      Text('热榜 / 随手拍 / 问答等可在设置中加入底部导航。女装不进主栏。')
+        .fontSize(12)
+        .fontColor($r('app.color.secondary_text'))
+        .margin({ left: 16, right: 16, bottom: 16 })
+        .alignSelf(ItemAlign.Start)
 
-              // 女装入口可选模糊提示
-              if (entry.nsfw && !this.nsfwEnabled) {
-                Text('已遮罩')
-                  .fontSize(11)
-                  .fontColor($r('app.color.secondary_text'))
-                  .margin({ right: 8 })
-              }
-              Text('›')
-                .fontSize(20)
-                .fontColor($r('app.color.secondary_text'))
+      if (this.showBeauty) {
+        Row() {
+          Column() {
+            Row({ space: 8 }) {
+              Text('女装')
+                .fontSize(16)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.primary_text'))
+              Text('NSFW')
+                .fontSize(10)
+                .fontColor(Color.White)
+                .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                .backgroundColor($r('app.color.accent'))
+                .borderRadius(4)
             }
-            .width('100%')
-            .padding(16)
-            .backgroundColor($r('app.color.card_background'))
-            .opacity(entry.nsfw && !this.nsfwEnabled ? 0.85 : 1)
-            .onClick(() => {
-              this.openEntry(entry);
-            })
+            Text(`post_id ${CategoryIds.BEAUTY} · 设置中开启`)
+              .fontSize(12)
+              .fontColor($r('app.color.secondary_text'))
+              .margin({ top: 4 })
           }
-        }, (entry: MoreEntry) => `more-${entry.title}-${entry.postId}`)
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          if (!this.nsfwEnabled) {
+            Text('已遮罩')
+              .fontSize(11)
+              .fontColor($r('app.color.secondary_text'))
+              .margin({ right: 8 })
+          }
+          Text('›')
+            .fontSize(20)
+            .fontColor($r('app.color.secondary_text'))
+        }
+        .width('100%')
+        .padding(16)
+        .backgroundColor($r('app.color.card_background'))
+        .opacity(!this.nsfwEnabled ? 0.85 : 1)
+        .onClick(() => {
+          this.openBeauty();
+        })
       }
-      .width('100%')
-      .layoutWeight(1)
-      .divider({
-        strokeWidth: 0.5,
-        color: $r('app.color.divider'),
-        startMargin: 16,
-        endMargin: 16
-      })
 
-      Text('女装默认关闭，可在「设置」中开启。无聊图等亦可能含不适内容。')
+      Blank()
+      Text('请从首页右上角齿轮进入设置，勾选并用 ↑↓ 排序底栏标签。')
         .fontSize(11)
         .fontColor($r('app.color.secondary_text'))
-        .margin({ left: 16, right: 16, top: 8, bottom: 16 })
+        .margin({ left: 16, right: 16, bottom: 16 })
         .alignSelf(ItemAlign.Start)
     }
     .width('100%')

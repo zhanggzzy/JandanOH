@@ -1,24 +1,18 @@
-import { NewsListPage } from './news/NewsListPage';
-import { FeedListPage } from './feed/FeedListPage';
-import { MorePage } from './more/MorePage';
 import { BottomNavItem } from '../components/BottomNavItem';
-import { CategoryIds } from '../services/CategoryIds';
+import { TabPageHost } from '../components/TabPageHost';
 import {
   AppPreferences,
+  STORAGE_CURRENT_TAB,
   STORAGE_HOME_TABS
 } from '../services/AppPreferences';
 import {
   DEFAULT_HOME_TABS,
-  HOME_TAB_DUAN,
-  HOME_TAB_NEWS,
-  HOME_TAB_OOXX,
   HOME_TAB_PIC,
-  HOME_TAB_QA,
-  HOME_TAB_TREEHOLE,
   homeTabSymbol,
   homeTabTitle,
   parseHomeTabsJson
 } from '../constants/HomeTabConfig';
+import { FeedPreload } from '../services/FeedPreload';
 import { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import router from '@ohos.router';
@@ -33,28 +27,34 @@ const FLOAT_BOTTOM_MARGIN_VP: number = 14;
 const CONTENT_GAP_VP: number = 8;
 /** 悬浮胶囊圆角 */
 const FLOAT_RADIUS_VP: number = 30;
+/** 胶囊最大宽度（vp）；项数增多时不无限拉宽 */
+const FLOAT_MAX_WIDTH_VP: number = 340;
+/** 单项理想宽度 */
+const ITEM_IDEAL_VP: number = 68;
 
 /**
- * 主页：毛玻璃悬浮底部导航（HarmonyOS 风格胶囊，非贴边）
- * 默认启用：无聊图 → 新鲜事 → 更多（图流优先）
- * 仅挂载当前 Tab 内容（lazy）
- *
- * 模糊 API：.backgroundBlurStyle(BlurStyle.COMPONENT_THICK) + 半透明底
- * （评估过 @kit.UIDesignKit HdsTabs 底栏+blur；动态标签/懒加载/右侧齿轮用自定义底栏更清晰）
- *
- * 悬浮：左右 margin + 底部 bottomInsetVp + FLOAT_BOTTOM_MARGIN；圆角胶囊，不 expandSafeArea BOTTOM
+ * 主页：顶栏标题 + 右上角设置；毛玻璃悬浮底栏（仅已选板块）
+ * 默认：热榜 → 无聊图 → 新鲜事 → 段子；1 个 Tab 时隐藏底栏
+ * 相邻 Tab 左右滑动（Swiper）；启动/切入时预取当前与邻页
  */
 @Entry
 @Component
 struct Index {
   @StorageLink(STORAGE_HOME_TABS) homeTabsJson: string = JSON.stringify(DEFAULT_HOME_TABS);
   @State currentKey: string = HOME_TAB_PIC;
+  @State currentIndex: number = 0;
   @State bottomInsetVp: number = 0;
+  @State screenWidthVp: number = 390;
+  private tabSwiper: SwiperController = new SwiperController();
 
   aboutToAppear(): void {
     const ctx = getContext(this) as common.UIAbilityContext;
-    AppPreferences.ensureInit(ctx).catch(() => {});
-    this.syncCurrentKey();
+    AppPreferences.ensureInit(ctx).then(() => {
+      this.syncCurrentKey();
+      this.prefetchAroundCurrent();
+    }).catch(() => {
+      this.syncCurrentKey();
+    });
     this.refreshBottomInset(ctx);
   }
 
@@ -66,18 +66,27 @@ struct Index {
     return parseHomeTabsJson(this.homeTabsJson);
   }
 
+  private showBottomBar(): boolean {
+    return this.enabledTabs().length >= 2;
+  }
+
   private syncCurrentKey(): void {
     const tabs = this.enabledTabs();
     let found = false;
+    let idx = 0;
     for (let i = 0; i < tabs.length; i++) {
       if (tabs[i] === this.currentKey) {
         found = true;
+        idx = i;
         break;
       }
     }
     if (!found && tabs.length > 0) {
       this.currentKey = tabs[0];
+      idx = 0;
     }
+    this.currentIndex = idx;
+    AppStorage.setOrCreate(STORAGE_CURRENT_TAB, this.currentKey);
   }
 
   private refreshBottomInset(ctx: common.UIAbilityContext): void {
@@ -99,9 +108,32 @@ struct Index {
     }
   }
 
-  /** 列表需让出：胶囊高度 + 底边距 + 安全区 + 少许空隙 */
   private contentBottomPad(): number {
+    if (!this.showBottomBar()) {
+      return this.bottomInsetVp + CONTENT_GAP_VP;
+    }
     return BOTTOM_BAR_CONTENT_VP + FLOAT_BOTTOM_MARGIN_VP + this.bottomInsetVp + CONTENT_GAP_VP;
+  }
+
+  private capsuleWidth(): number {
+    const n = this.enabledTabs().length;
+    if (n < 2) {
+      return 0;
+    }
+    const avail = this.screenWidthVp - 2 * FLOAT_SIDE_MARGIN_VP;
+    const ideal = n * ITEM_IDEAL_VP + 8;
+    let w = ideal;
+    if (w > FLOAT_MAX_WIDTH_VP) {
+      w = FLOAT_MAX_WIDTH_VP;
+    }
+    if (w > avail) {
+      w = avail;
+    }
+    const minW = n * 52 + 8;
+    if (w < minW && minW <= avail) {
+      w = minW;
+    }
+    return w;
   }
 
   private openSettings(): void {
@@ -109,26 +141,83 @@ struct Index {
   }
 
   private selectTab(key: string): void {
+    const tabs = this.enabledTabs();
+    let idx = 0;
+    for (let i = 0; i < tabs.length; i++) {
+      if (tabs[i] === key) {
+        idx = i;
+        break;
+      }
+    }
     this.currentKey = key;
+    this.currentIndex = idx;
+    AppStorage.setOrCreate(STORAGE_CURRENT_TAB, key);
+    try {
+      this.tabSwiper.changeIndex(idx, true);
+    } catch (_e) {
+      // ignore
+    }
+    this.prefetchAroundCurrent();
+  }
+
+  private onSwiperChange(index: number): void {
+    const tabs = this.enabledTabs();
+    if (index < 0 || index >= tabs.length) {
+      return;
+    }
+    this.currentIndex = index;
+    this.currentKey = tabs[index];
+    AppStorage.setOrCreate(STORAGE_CURRENT_TAB, this.currentKey);
+    this.prefetchAroundCurrent();
+  }
+
+  private prefetchAroundCurrent(): void {
+    const tabs = this.enabledTabs();
+    FeedPreload.prefetchAround(this.currentKey, tabs).catch(() => {});
   }
 
   @Builder
-  TabBody() {
-    if (this.currentKey === HOME_TAB_NEWS) {
-      NewsListPage()
-    } else if (this.currentKey === HOME_TAB_PIC) {
-      FeedListPage({ postId: CategoryIds.PIC })
-    } else if (this.currentKey === HOME_TAB_DUAN) {
-      FeedListPage({ postId: CategoryIds.DUAN })
-    } else if (this.currentKey === HOME_TAB_TREEHOLE) {
-      FeedListPage({ postId: CategoryIds.TREEHOLE })
-    } else if (this.currentKey === HOME_TAB_OOXX) {
-      FeedListPage({ postId: CategoryIds.OOXX })
-    } else if (this.currentKey === HOME_TAB_QA) {
-      FeedListPage({ postId: CategoryIds.QA })
-    } else {
-      MorePage()
+  TopBar() {
+    Row() {
+      Text(homeTabTitle(this.currentKey))
+        .fontSize(20)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.primary_text'))
+        .layoutWeight(1)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      SymbolGlyph($r('sys.symbol.gearshape'))
+        .fontSize(22)
+        .fontColor([$r('app.color.secondary_text')])
+        .padding(8)
+        .onClick(() => {
+          this.openSettings();
+        })
     }
+    .width('100%')
+    .height(48)
+    .padding({ left: 16, right: 8 })
+    .backgroundColor($r('app.color.card_background'))
+  }
+
+  @Builder
+  TabSwiperBody() {
+    Swiper(this.tabSwiper) {
+      ForEach(this.enabledTabs(), (key: string) => {
+        TabPageHost({ tabKey: key })
+      }, (key: string) => `swiper-${key}-${this.homeTabsJson}`)
+    }
+    .index(this.currentIndex)
+    .loop(false)
+    .indicator(false)
+    .cachedCount(1)
+    .duration(280)
+    .curve(Curve.EaseInOut)
+    .onChange((index: number) => {
+      this.onSwiperChange(index);
+    })
+    .width('100%')
+    .layoutWeight(1)
   }
 
   @Builder
@@ -145,28 +234,11 @@ struct Index {
           }
         })
       }, (key: string) => `tab-${key}`)
-
-      Column({ space: 2 }) {
-        SymbolGlyph($r('sys.symbol.gearshape'))
-          .fontSize(20)
-          .fontColor([$r('app.color.secondary_text')])
-        Text('设置')
-          .fontSize(10)
-          .fontColor($r('app.color.secondary_text'))
-      }
-      .layoutWeight(1)
-      .height('100%')
-      .justifyContent(FlexAlign.Center)
-      .onClick(() => {
-        this.openSettings();
-      })
     }
-    .width('100%')
+    .width(this.capsuleWidth())
     .height(BOTTOM_BAR_CONTENT_VP)
     .padding({ left: 4, right: 4 })
     .margin({
-      left: FLOAT_SIDE_MARGIN_VP,
-      right: FLOAT_SIDE_MARGIN_VP,
       bottom: this.bottomInsetVp + FLOAT_BOTTOM_MARGIN_VP
     })
     .borderRadius(FLOAT_RADIUS_VP)
@@ -183,18 +255,27 @@ struct Index {
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       Column() {
-        this.TabBody()
+        this.TopBar()
+        this.TabSwiperBody()
       }
       .width('100%')
       .height('100%')
       .padding({ bottom: this.contentBottomPad() })
       .backgroundColor($r('app.color.page_background'))
 
-      this.FrostedBottomBar()
+      if (this.showBottomBar()) {
+        this.FrostedBottomBar()
+      }
     }
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.page_background'))
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+    .onAreaChange((_o: Area, n: Area) => {
+      const w = Number(n.width);
+      if (!Number.isNaN(w) && w > 0) {
+        this.screenWidthVp = w;
+      }
+    })
   }
 }

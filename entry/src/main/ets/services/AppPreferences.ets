@@ -17,8 +17,10 @@ export const KEY_HOME_TABS: string = 'home_tabs';
 /** AppStorage keys（Index / Settings 联动） */
 export const STORAGE_SHOW_BEAUTY: string = 'pref_show_beauty';
 export const STORAGE_NSFW_ENABLED: string = 'pref_nsfw_enabled';
-/** JSON 字符串数组，如 ["pic","news","more"] */
+/** JSON 字符串数组，如 ["hot","pic","news","duan"] */
 export const STORAGE_HOME_TABS: string = 'pref_home_tabs';
+/** 当前首页 Tab key（预取 / 回前台） */
+export const STORAGE_CURRENT_TAB: string = 'pref_current_tab';
 
 /**
  * Preferences 持久化：NSFW / 女装开关 + 已投票 id + 首页底部标签
@@ -52,6 +54,11 @@ export class AppPreferences {
     AppStorage.setOrCreate(STORAGE_SHOW_BEAUTY, showBeauty);
     AppStorage.setOrCreate(STORAGE_NSFW_ENABLED, nsfw);
     AppStorage.setOrCreate(STORAGE_HOME_TABS, homeTabsJson);
+    const tabs = parseHomeTabsJson(homeTabsJson);
+    const cur = AppStorage.get<string>(STORAGE_CURRENT_TAB);
+    if (cur === undefined || cur.length === 0) {
+      AppStorage.setOrCreate(STORAGE_CURRENT_TAB, tabs.length > 0 ? tabs[0] : DEFAULT_HOME_TABS[0]);
+    }
     const votedRaw = (await AppPreferences.prefs.get(KEY_VOTED_MAP, '{}')) as string;
     VoteStore.loadFromJson(votedRaw);
   }

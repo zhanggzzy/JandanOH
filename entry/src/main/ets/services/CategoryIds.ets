@@ -1,6 +1,6 @@
 /**
  * 板块 post_id（现网实测，见 docs/research.md）
- * 女装 BEAUTY 默认不进主 Tab；设置开启后出现在「更多」
+ * 女装 BEAUTY 默认不进主 Tab；设置开启后从设置页进入
  */
 export class CategoryIds {
   static readonly PIC: number = 26402;       // 无聊图

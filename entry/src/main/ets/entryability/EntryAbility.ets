@@ -3,11 +3,13 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import {
   AppPreferences,
+  STORAGE_CURRENT_TAB,
   STORAGE_HOME_TABS,
   STORAGE_NSFW_ENABLED,
   STORAGE_SHOW_BEAUTY
 } from '../services/AppPreferences';
 import { DEFAULT_HOME_TABS, homeTabsToJson } from '../constants/HomeTabConfig';
+import { FeedPreload } from '../services/FeedPreload';
 
 const DOMAIN = 0x0000;
 
@@ -22,8 +24,14 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate(STORAGE_SHOW_BEAUTY, false);
     AppStorage.setOrCreate(STORAGE_NSFW_ENABLED, false);
     AppStorage.setOrCreate(STORAGE_HOME_TABS, homeTabsToJson(DEFAULT_HOME_TABS));
+    AppStorage.setOrCreate(STORAGE_CURRENT_TAB, DEFAULT_HOME_TABS[0]);
     AppPreferences.init(this.context).then(() => {
       hilog.info(DOMAIN, 'JandanOH', 'AppPreferences ready');
+      FeedPreload.prefetchFromAppStorage().then(() => {
+        hilog.info(DOMAIN, 'JandanOH', 'launch prefetch done');
+      }).catch((e: Error) => {
+        hilog.warn(DOMAIN, 'JandanOH', 'launch prefetch %{public}s', e.message ?? '');
+      });
     }).catch((e: Error) => {
       hilog.error(DOMAIN, 'JandanOH', 'AppPreferences init failed %{public}s', e.message ?? '');
     });
@@ -42,7 +50,6 @@ export default class EntryAbility extends UIAbility {
         return;
       }
       hilog.info(DOMAIN, 'JandanOH', 'loadContent ok');
-      // 边到边：内容/毛玻璃底栏可延伸到系统导航指示条区域，消除底部白条
       windowStage.getMainWindow().then((win: window.Window) => {
         win.setWindowLayoutFullScreen(true).then(() => {
           hilog.info(DOMAIN, 'JandanOH', 'setWindowLayoutFullScreen ok');
@@ -70,6 +77,12 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    // 回前台：预取当前 Tab 约一屏（及邻页）
+    FeedPreload.prefetchFromAppStorage().then(() => {
+      hilog.info(DOMAIN, 'JandanOH', 'resume prefetch done');
+    }).catch((e: Error) => {
+      hilog.warn(DOMAIN, 'JandanOH', 'resume prefetch %{public}s', e.message ?? '');
+    });
   }
 
   onBackground(): void {

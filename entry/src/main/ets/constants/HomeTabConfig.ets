@@ -1,21 +1,29 @@
+import { CategoryIds } from '../services/CategoryIds';
+
 /**
  * 首页底部标签配置
- * 默认顺序：无聊图 → 新鲜事 → 更多（图流优先，新闻次之，更多收纳其余）
- * 底部栏最多 4 个；女装不进主栏，仍走「更多」+ showBeauty
+ * 默认顺序：热榜 → 无聊图 → 新鲜事 → 段子
+ * 底部栏 1–5 个；恰好 1 个时隐藏底栏；设置页勾选 + ↑↓ 排序
+ * 「更多」已移除；女装仍不进主栏（设置开启后单独入口）
  */
 
+export const HOME_TAB_HOT: string = 'hot';
 export const HOME_TAB_NEWS: string = 'news';
 export const HOME_TAB_PIC: string = 'pic';
 export const HOME_TAB_DUAN: string = 'duan';
 export const HOME_TAB_TREEHOLE: string = 'treehole';
-export const HOME_TAB_MORE: string = 'more';
 export const HOME_TAB_OOXX: string = 'ooxx';
 export const HOME_TAB_QA: string = 'qa';
+/** @deprecated 已移除主栏；normalize 时剔除 */
+export const HOME_TAB_MORE: string = 'more';
 
-export const HOME_TAB_MAX: number = 4;
+export const HOME_TAB_MIN: number = 1;
+export const HOME_TAB_MAX: number = 5;
 
-/** 默认启用（≤4）：无聊图、新鲜事、更多 */
-export const DEFAULT_HOME_TABS: string[] = [HOME_TAB_PIC, HOME_TAB_NEWS, HOME_TAB_MORE];
+/** 默认启用：热榜、无聊图、新鲜事、段子 */
+export const DEFAULT_HOME_TABS: string[] = [
+  HOME_TAB_HOT, HOME_TAB_PIC, HOME_TAB_NEWS, HOME_TAB_DUAN
+];
 
 export interface HomeTabMeta {
   key: string;
@@ -24,16 +32,16 @@ export interface HomeTabMeta {
   symbol: Resource;
 }
 
-/** 设置页可选项（含可选进主栏的随手拍/问答） */
+/** 设置页可选项（可进主栏的全部板块；不含「更多」、不含女装） */
 export function allSelectableHomeTabs(): HomeTabMeta[] {
   return [
+    { key: HOME_TAB_HOT, title: '热榜', symbol: $r('sys.symbol.star_fill') },
     { key: HOME_TAB_PIC, title: '无聊图', symbol: $r('sys.symbol.picture') },
     { key: HOME_TAB_NEWS, title: '新鲜事', symbol: $r('sys.symbol.doc_text_fill') },
     { key: HOME_TAB_DUAN, title: '段子', symbol: $r('sys.symbol.square_and_pencil') },
     { key: HOME_TAB_TREEHOLE, title: '树洞', symbol: $r('sys.symbol.ellipsis_message') },
     { key: HOME_TAB_OOXX, title: '随手拍', symbol: $r('sys.symbol.camera') },
     { key: HOME_TAB_QA, title: '问答', symbol: $r('sys.symbol.questionmark_circle') },
-    { key: HOME_TAB_MORE, title: '更多', symbol: $r('sys.symbol.more') },
   ];
 }
 
@@ -54,26 +62,51 @@ export function homeTabSymbol(key: string): Resource {
       return list[i].symbol;
     }
   }
-  return $r('sys.symbol.more');
+  return $r('sys.symbol.picture');
 }
 
-/** 校验并规范化：去重、仅允许已知 key、至少保留 more、最多 HOME_TAB_MAX */
-export function normalizeHomeTabs(raw: string[]): string[] {
+/** 板块 key → post_id；热榜 / 新鲜事 返回 0 */
+export function homeTabPostId(key: string): number {
+  if (key === HOME_TAB_PIC) {
+    return CategoryIds.PIC;
+  }
+  if (key === HOME_TAB_DUAN) {
+    return CategoryIds.DUAN;
+  }
+  if (key === HOME_TAB_TREEHOLE) {
+    return CategoryIds.TREEHOLE;
+  }
+  if (key === HOME_TAB_OOXX) {
+    return CategoryIds.OOXX;
+  }
+  if (key === HOME_TAB_QA) {
+    return CategoryIds.QA;
+  }
+  return 0;
+}
+
+function isAllowedTab(key: string): boolean {
   const allowed: string[] = [
-    HOME_TAB_NEWS, HOME_TAB_PIC, HOME_TAB_DUAN, HOME_TAB_TREEHOLE,
-    HOME_TAB_MORE, HOME_TAB_OOXX, HOME_TAB_QA
+    HOME_TAB_HOT, HOME_TAB_NEWS, HOME_TAB_PIC, HOME_TAB_DUAN,
+    HOME_TAB_TREEHOLE, HOME_TAB_OOXX, HOME_TAB_QA
   ];
+  for (let i = 0; i < allowed.length; i++) {
+    if (allowed[i] === key) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** 校验并规范化：去重、剔除 more、仅允许已知 key、1–HOME_TAB_MAX */
+export function normalizeHomeTabs(raw: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < raw.length; i++) {
     const k = raw[i];
-    let ok = false;
-    for (let j = 0; j < allowed.length; j++) {
-      if (allowed[j] === k) {
-        ok = true;
-        break;
-      }
+    if (k === HOME_TAB_MORE) {
+      continue;
     }
-    if (!ok) {
+    if (!isAllowedTab(k)) {
       continue;
     }
     let dup = false;
@@ -93,8 +126,6 @@ export function normalizeHomeTabs(raw: string[]): string[] {
   if (out.length === 0) {
     return DEFAULT_HOME_TABS.slice();
   }
-  // 若关掉了 more 且数量仍够，允许；但若一个都没有有效 tab 已处理。
-  // 保证至少有一个 tab（上面已保证）
   return out;
 }
 
@@ -119,4 +150,16 @@ export function parseHomeTabsJson(json: string): string[] {
 
 export function homeTabsToJson(tabs: string[]): string {
   return JSON.stringify(normalizeHomeTabs(tabs));
+}
+
+/** 在已选列表中移动一项（设置页拖拽） */
+export function moveHomeTab(tabs: string[], from: number, to: number): string[] {
+  const list = normalizeHomeTabs(tabs);
+  if (from < 0 || from >= list.length || to < 0 || to >= list.length || from === to) {
+    return list;
+  }
+  const item = list[from];
+  list.splice(from, 1);
+  list.splice(to, 0, item);
+  return normalizeHomeTabs(list);
 }

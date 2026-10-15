@@ -10,14 +10,17 @@ import {
 import {
   allSelectableHomeTabs,
   HOME_TAB_MAX,
-  HOME_TAB_MORE,
+  HOME_TAB_MIN,
   HomeTabMeta,
+  homeTabTitle,
+  moveHomeTab,
   normalizeHomeTabs,
   parseHomeTabsJson
 } from '../../constants/HomeTabConfig';
+import { CategoryIds } from '../../services/CategoryIds';
 
 /**
- * 设置：NSFW / 女装 / 首页底部标签（Preferences 持久化）
+ * 设置：NSFW / 女装 / 首页底部标签（勾选 + ↑↓ 排序，Preferences 持久化）
  */
 @Entry
 @Component
@@ -45,6 +48,17 @@ struct SettingsPage {
       }
     }
     return false;
+  }
+
+  private async persistTabs(next: string[]): Promise<void> {
+    const normalized = normalizeHomeTabs(next);
+    try {
+      const ctx = getContext(this) as common.UIAbilityContext;
+      await AppPreferences.ensureInit(ctx);
+      await AppPreferences.setHomeTabs(normalized);
+    } catch (_e) {
+      AppStorage.setOrCreate(STORAGE_HOME_TABS, this.homeTabsJson);
+    }
   }
 
   private async onNsfwChange(isOn: boolean): Promise<void> {
@@ -77,17 +91,15 @@ struct SettingsPage {
         } catch (_e) {
           // ignore
         }
-        // Toggle 会先变 UI，强制靠 Storage 回写刷新
         this.tabToggleEpoch = this.tabToggleEpoch + 1;
         return;
       }
       next = current.slice();
       next.push(key);
     } else {
-      // 至少保留 1 个
-      if (current.length <= 1) {
+      if (current.length <= HOME_TAB_MIN) {
         try {
-          promptAction.showToast({ message: '至少保留 1 个标签', duration: 2000 });
+          promptAction.showToast({ message: `至少保留 ${HOME_TAB_MIN} 个标签`, duration: 2000 });
         } catch (_e) {
           // ignore
         }
@@ -99,16 +111,24 @@ struct SettingsPage {
           next.push(current[i]);
         }
       }
-      // 关掉「更多」时仍允许（入口还可从齿轮进设置）；若只剩空已拦
     }
-    next = normalizeHomeTabs(next);
-    try {
-      const ctx = getContext(this) as common.UIAbilityContext;
-      await AppPreferences.ensureInit(ctx);
-      await AppPreferences.setHomeTabs(next);
-    } catch (_e) {
-      AppStorage.setOrCreate(STORAGE_HOME_TABS, this.homeTabsJson);
-    }
+    await this.persistTabs(next);
+  }
+
+  private async onReorder(from: number, to: number): Promise<void> {
+    const next = moveHomeTab(this.enabledKeys(), from, to);
+    await this.persistTabs(next);
+  }
+
+  private openBeauty(): void {
+    router.pushUrl({
+      url: 'pages/feed/FeedSectionPage',
+      params: {
+        postId: CategoryIds.BEAUTY,
+        title: '女装',
+        maskNsfw: !this.nsfwEnabled,
+      }
+    });
   }
 
   build() {
@@ -161,7 +181,7 @@ struct SettingsPage {
               Text('显示「女装」板块')
                 .fontSize(15)
                 .fontColor($r('app.color.primary_text'))
-              Text('默认关闭。开启后出现在「更多」中（post_id=108629）。含大量成人向内容，请谨慎开启；未成年人请勿使用。')
+              Text('默认关闭。开启后可在下方进入（post_id=108629）。含大量成人向内容，请谨慎开启；未成年人请勿使用。女装不进底部导航。')
                 .fontSize(12)
                 .fontColor($r('app.color.secondary_text'))
                 .margin({ top: 4 })
@@ -177,6 +197,24 @@ struct SettingsPage {
           .width('100%')
           .padding(16)
 
+          if (this.showBeauty) {
+            Divider().color($r('app.color.divider'))
+            Row() {
+              Text('打开女装板块')
+                .fontSize(15)
+                .fontColor($r('app.color.accent'))
+              Blank()
+              Text('›')
+                .fontSize(18)
+                .fontColor($r('app.color.secondary_text'))
+            }
+            .width('100%')
+            .padding(16)
+            .onClick(() => {
+              this.openBeauty();
+            })
+          }
+
           Divider().color($r('app.color.divider'))
 
           Column() {
@@ -184,7 +222,7 @@ struct SettingsPage {
               .fontSize(15)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.primary_text'))
-            Text(`选择显示在底部毛玻璃导航上的板块。最多选 ${HOME_TAB_MAX} 个。默认：无聊图、新鲜事、更多。女装不进主栏。`)
+            Text(`勾选显示在底部毛玻璃导航上的板块（${HOME_TAB_MIN}–${HOME_TAB_MAX} 个）。下方「底栏顺序」可用 ↑↓ 调整。恰好 1 个时隐藏底栏。默认：热榜、无聊图、新鲜事、段子。`)
               .fontSize(12)
               .fontColor($r('app.color.secondary_text'))
               .margin({ top: 4 })
@@ -197,19 +235,10 @@ struct SettingsPage {
             Column() {
               Divider().color($r('app.color.divider'))
               Row() {
-                Column() {
-                  Text(meta.title)
-                    .fontSize(15)
-                    .fontColor($r('app.color.primary_text'))
-                  if (meta.key === HOME_TAB_MORE) {
-                    Text('收纳热榜 / 随手拍 / 问答等；建议保留')
-                      .fontSize(12)
-                      .fontColor($r('app.color.secondary_text'))
-                      .margin({ top: 4 })
-                  }
-                }
-                .layoutWeight(1)
-                .alignItems(HorizontalAlign.Start)
+                Text(meta.title)
+                  .fontSize(15)
+                  .fontColor($r('app.color.primary_text'))
+                  .layoutWeight(1)
                 Toggle({ type: ToggleType.Switch, isOn: this.isTabOn(meta.key) })
                   .selectedColor($r('app.color.accent'))
                   .onChange((isOn: boolean) => {
@@ -220,6 +249,54 @@ struct SettingsPage {
               .padding(16)
             }
           }, (meta: HomeTabMeta) => `home-tab-${meta.key}-${this.tabToggleEpoch}-${this.homeTabsJson}`)
+
+          Divider().color($r('app.color.divider'))
+
+          Column() {
+            Text('底栏顺序')
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.primary_text'))
+            Text('用 ↑↓ 调整底部导航从左到右的顺序。')
+              .fontSize(12)
+              .fontColor($r('app.color.secondary_text'))
+              .margin({ top: 4 })
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 16, bottom: 8 })
+          .alignItems(HorizontalAlign.Start)
+
+          ForEach(this.enabledKeys(), (key: string, index: number) => {
+            Column() {
+              Divider().color($r('app.color.divider'))
+              Row({ space: 8 }) {
+                Text(homeTabTitle(key))
+                  .fontSize(15)
+                  .fontColor($r('app.color.primary_text'))
+                  .layoutWeight(1)
+                Text('↑')
+                  .fontSize(16)
+                  .fontColor(index === 0 ? $r('app.color.divider') : $r('app.color.accent'))
+                  .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                  .onClick(() => {
+                    if (index > 0) {
+                      this.onReorder(index, index - 1);
+                    }
+                  })
+                Text('↓')
+                  .fontSize(16)
+                  .fontColor(index >= this.enabledKeys().length - 1 ? $r('app.color.divider') : $r('app.color.accent'))
+                  .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                  .onClick(() => {
+                    if (index < this.enabledKeys().length - 1) {
+                      this.onReorder(index, index + 1);
+                    }
+                  })
+              }
+              .width('100%')
+              .padding(16)
+            }
+          }, (key: string, index: number) => `order-${key}-${index}-${this.homeTabsJson}`)
 
           Divider().color($r('app.color.divider'))
 
@@ -242,7 +319,7 @@ struct SettingsPage {
             Text('关于')
               .fontSize(15)
               .fontColor($r('app.color.primary_text'))
-            Text('煎蛋 HarmonyOS NEXT 客户端\n毛玻璃底部导航 · OO/XX 投票 · 热榜/随手拍/问答 · NSFW 设置\n数据来自 api.jandan.net / i.jandan.net / WP REST\n请勿使用已失效的 oxwlxoj 接口')
+            Text('煎蛋 HarmonyOS NEXT 客户端\n顶栏设置 · 毛玻璃底栏 · 左右滑动切 Tab · 热榜筛选粘性条 · OO/XX 投票 · NSFW\n数据来自 api.jandan.net / i.jandan.net / WP REST\n请勿使用已失效的 oxwlxoj 接口')
               .fontSize(12)
               .fontColor($r('app.color.secondary_text'))
               .margin({ top: 4 })

@@ -1,5 +1,6 @@
 import { NewsPost } from '../models/NewsPost';
 import { NewsApi } from '../services/NewsApi';
+import { FeedPreload } from '../services/FeedPreload';
 
 @Observed
 export class NewsViewModel {
@@ -19,6 +20,15 @@ export class NewsViewModel {
 
   async loadInitial(): Promise<void> {
     if (this.items.length > 0 || this.loading) {
+      return;
+    }
+    const cached = FeedPreload.peekNews();
+    if (cached !== null && cached.length > 0) {
+      this.items = cached.slice();
+      this.page = 1;
+      this.hasMore = cached.length >= this.perPage;
+      this.loading = false;
+      this.bump();
       return;
     }
     this.loading = true;
@@ -46,6 +56,7 @@ export class NewsViewModel {
     this.errorMessage = '';
     this.bump();
     try {
+      FeedPreload.invalidateNews();
       const list = await NewsApi.fetchPosts(1, this.perPage);
       this.items = list.slice();
       this.page = 1;
