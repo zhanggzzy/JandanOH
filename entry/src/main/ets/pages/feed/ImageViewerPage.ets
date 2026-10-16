@@ -21,10 +21,11 @@ interface ImageViewerParams {
 }
 
 /**
- * 多图沉浸式查看器 0.4.3：
+ * 多图沉浸式查看器 0.4.4：
  * - 顶栏仅 index/total（多图右上、避让状态栏，常显）；无关闭钮
  * - 打开：不透明黑底 scrim 在原页上淡入 + hero 矩形缩放到最终构图；关闭反向淡出黑底露出原页
  * - 源页与本页 pageTransition duration 0（无侧滑抽屉）；转场仅 scrim + rect-zoom
+ * - 秒开：打开动画终点锁定缩略图宽高比，不等待全图 decode；比例接近时才可选平滑校正
  */
 @Entry
 @Component
@@ -150,13 +151,16 @@ struct ImageViewerPage {
     ImageViewerCache.prefetchAround(this.urls, this.index);
   }
 
-  /** 用于计算终点的宽高：优先自然尺寸，否则 thumb 宽高比 */
+  /**
+   * 秒开：打开/关闭动画终点用缩略图宽高比，不等待全图 decode。
+   * 无 thumb 时才回退自然尺寸。
+   */
   private aspectSource(): [number, number] {
-    if (this.imgNatW > 0 && this.imgNatH > 0) {
-      return [this.imgNatW, this.imgNatH];
-    }
     if (this.thumbW > 1 && this.thumbH > 1) {
       return [this.thumbW, this.thumbH];
+    }
+    if (this.imgNatW > 0 && this.imgNatH > 0) {
+      return [this.imgNatW, this.imgNatH];
     }
     return [0, 0];
   }
@@ -271,7 +275,8 @@ struct ImageViewerPage {
   }
 
   /**
-   * 自然尺寸到达后：若与估算终点不同，平滑校正 hero / 已展示布局，避免跳变。
+   * 全图自然尺寸到达：动画路径不依赖此回调。
+   * 仅在进入已完成、hero 仍在、且与 thumb 宽高比接近（相对差 ≤3%）时平滑校正，否则跳过以免跳变。
    */
   private onHeroImageSize(width: number, height: number): void {
     if (width <= 0 || height <= 0) {
@@ -284,16 +289,31 @@ struct ImageViewerPage {
     if (prevW === width && prevH === height) {
       return;
     }
-    const next = this.recomputeFinal();
-    if (this.showHeroOverlay && !this.dismissing) {
-      this.getUIContext().animateTo({
-        duration: 180,
-        curve: Curve.EaseOut
-      }, () => {
-        this.applyHeroRect(next);
-        this.heroRadius = 0;
-      });
+    // 秒开：进入动画途中不改终点
+    if (!this.enterDone || this.dismissing || !this.showHeroOverlay) {
+      return;
     }
+    if (this.thumbW <= 1 || this.thumbH <= 1) {
+      return;
+    }
+    const thumbAspect = this.thumbW / this.thumbH;
+    const natAspect = width / height;
+    const denom = Math.max(thumbAspect, natAspect);
+    if (denom <= 0 || Math.abs(thumbAspect - natAspect) / denom > 0.03) {
+      return;
+    }
+    const next = ImageLayoutUtil.computeFinalRect(width, height, this.screenW, this.screenH);
+    this.finalX = next.x;
+    this.finalY = next.y;
+    this.finalW = next.w;
+    this.finalH = next.h;
+    this.getUIContext().animateTo({
+      duration: 180,
+      curve: Curve.EaseOut
+    }, () => {
+      this.applyHeroRect(next);
+      this.heroRadius = 0;
+    });
   }
 
   private close(): void {

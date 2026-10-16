@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4 (2026-10-16)
+
+- **ImageViewer 秒开**：打开动画终点锁定缩略图宽高比，不等待全图 decode；hero 优先用列表 thumb URL
+- 全图尺寸到达后仅在比例与 thumb 接近（相对差 ≤3%）且仍显示 hero 时平滑校正，否则不改终点以免跳变
+- 保留 0.4.3 不透明黑底 scrim 与无侧滑 pageTransition
+
 ## 0.4.3 (2026-10-16)
 
 - **ImageViewer 无侧滑转场**：源页（Index / FeedDetail / FeedSection / HotList）与查看器均 `pageTransition` duration 0，去掉残留抽屉式侧滑/淡入淡出
