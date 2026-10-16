@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 (2026-10-16)
+
+- **ImageViewer chrome**：去掉关闭按钮；页码仅多图时显示，固定在状态栏下方右上角常显（无需点按显隐）；单图不显示页码
+- **缩放转场**：去掉默认 router 右侧抽屉侧滑（`pageTransition` duration 0）；缩略图 `sharedTransition` Exchange + 记录 thumb 窗口几何；进入时 fullscreen overlay 从缩略图 bounds 放大，关闭时缩回原位置（best-effort；无几何时直出）
+- `ImageViewerNav` 统一打开入口；`FeedThumbImage` 采集 `globalPosition` 后打开
+
 ## 0.4.0 (2026-10-15)
 
 - **设置 · 关于**：展示应用版本号（`bundleManager.getBundleInfoForSelfSync` → `versionName`，与 AppScope `app.json5` 一致）
@@ -8,7 +14,7 @@
 - 长图：高/宽 ≥2，宽度铺满、顶对齐、纵向浏览
 - 多图：`Swiper` + `cachedCount≥1`；翻页复位缩放；顶栏关闭 + index/total；沉浸黑底；状态栏浅色图标；安全区避让
 - 预取当前±1 解码缓存（`ImageViewerCache`）；加载中 / 失败重试；空 urls 自动返回
-- **不做**：保存到相册、共享元素转场（留给后续版本）
+- **不做（0.4.0）**：保存到相册、共享元素转场（0.4.1 起提供缩放转场）
 
 
 ## 0.3.2 (2026-10-15)

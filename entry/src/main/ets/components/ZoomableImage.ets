@@ -1,6 +1,7 @@
 import { image } from '@kit.ImageKit';
 import { ImageLayoutUtil } from '../utils/ImageLayoutUtil';
 import { ImageViewerCache } from '../services/ImageViewerCache';
+import { ImageViewerNav } from '../services/ImageViewerNav';
 
 /** loading | ready | error */
 type ZoomLoadState = 'loading' | 'ready' | 'error';
@@ -9,8 +10,8 @@ type ZoomLoadState = 'loading' | 'ready' | 'error';
  * 自定义可缩放大图（无 @ohos/photoview）：
  * 捏合 1–5×（绕中心）；双击 1↔2.5×（长图：宽铺满 ↔ 顶对齐细节）；
  * 放大/长图可平移（边缘阻尼）；scale≈1 下滑关闭（阈值 120vp，跟随+淡出）；
- * 单击切换 chrome；放大时先平移，过边缘后请求翻页。
- * scale≈1 时 Pan 仅纵向，横向交给外层 Swiper。
+ * 单击回调（父页可忽略）；放大时先平移，过边缘后请求翻页。
+ * scale≈1 时 Pan 仅纵向，横向交给外层 Swiper；可选 sharedTransition hero。
  */
 @Component
 export struct ZoomableImage {
@@ -18,6 +19,8 @@ export struct ZoomableImage {
   @Prop isActive: boolean = true;
   /** 父页切换 index 时递增，强制复位变换 */
   @Prop resetEpoch: number = 0;
+  /** 当前页作为 sharedTransition 目标（与缩略图 Exchange） */
+  @Prop shareHero: boolean = false;
   onToggleChrome?: () => void;
   onDismiss?: () => void;
   onZoomChange?: (zoomed: boolean) => void;
@@ -321,6 +324,19 @@ export struct ZoomableImage {
     this.clampOffset();
   }
 
+
+  private shareOpts(): sharedTransitionOptions {
+    return {
+      duration: ImageViewerNav.TRANSITION_MS,
+      curve: Curve.EaseInOut,
+      type: SharedTransitionEffectType.Exchange
+    };
+  }
+
+  private shareId(): string {
+    return this.shareHero ? ImageViewerNav.SHARE_ID : '';
+  }
+
   @Builder
   private imageLayer() {
     if (!this.showImage) {
@@ -334,6 +350,7 @@ export struct ZoomableImage {
           .opacity(this.opacityValue)
           .scale({ x: this.scaleValue, y: this.scaleValue, centerX: '50%', centerY: '50%' })
           .translate({ x: this.offsetX, y: this.offsetY + this.dismissY })
+        .sharedTransition(this.shareId(), this.shareOpts())
           .onComplete((e) => {
             if (e) {
               this.onImageComplete(e.width, e.height);
@@ -347,6 +364,7 @@ export struct ZoomableImage {
           .opacity(this.opacityValue)
           .scale({ x: this.scaleValue, y: this.scaleValue, centerX: '50%', centerY: '50%' })
           .translate({ x: this.offsetX, y: this.offsetY + this.dismissY })
+        .sharedTransition(this.shareId(), this.shareOpts())
           .onComplete((e) => {
             if (e) {
               this.onImageComplete(e.width, e.height);
@@ -361,6 +379,7 @@ export struct ZoomableImage {
         .opacity(this.opacityValue)
         .scale({ x: this.scaleValue, y: this.scaleValue, centerX: '50%', centerY: '50%' })
         .translate({ x: this.offsetX, y: this.offsetY + this.dismissY })
+        .sharedTransition(this.shareId(), this.shareOpts())
         .onComplete((e) => {
           if (e) {
             this.onImageComplete(e.width, e.height);
@@ -377,6 +396,7 @@ export struct ZoomableImage {
         .opacity(this.opacityValue)
         .scale({ x: this.scaleValue, y: this.scaleValue, centerX: '50%', centerY: '50%' })
         .translate({ x: this.offsetX, y: this.offsetY + this.dismissY })
+        .sharedTransition(this.shareId(), this.shareOpts())
         .onComplete((e) => {
           if (e) {
             this.onImageComplete(e.width, e.height);

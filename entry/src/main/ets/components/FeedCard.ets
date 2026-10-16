@@ -12,7 +12,6 @@ export struct FeedCard {
   /** NSFW 入口遮罩（女装等） */
   @Prop maskNsfw: boolean = false;
   onOpenDetail?: (item: CommentItem) => void;
-  onOpenImage?: (urls: string[], index: number) => void;
 
   private segments(): ContentSegment[] {
     return ContentParser.parse(this.item.content, this.item.images);
@@ -39,17 +38,6 @@ export struct FeedCard {
           ipLocation: this.item.ip_location,
           subCommentCount: this.item.sub_comment_count,
         }
-      });
-    }
-  }
-
-  private handleOpenImage(urls: string[], index: number): void {
-    if (this.onOpenImage) {
-      this.onOpenImage(urls, index);
-    } else {
-      router.pushUrl({
-        url: 'pages/feed/ImageViewerPage',
-        params: { urls: urls, index: index }
       });
     }
   }
@@ -94,10 +82,7 @@ export struct FeedCard {
                 imageIndex: seg.imageIndex >= 0 ? seg.imageIndex : 0,
                 maskNsfw: this.maskNsfw,
                 layoutMode: 'list',
-                maxHeight: ImageLayoutUtil.LIST_MAX_HEIGHT,
-                onOpenImage: (urls: string[], idx: number) => {
-                  this.handleOpenImage(urls, idx);
-                }
+                maxHeight: ImageLayoutUtil.LIST_MAX_HEIGHT
               })
             }
           }, (seg: ContentSegment, index: number) => `seg-${this.item.id}-${index}-${seg.type}`)
