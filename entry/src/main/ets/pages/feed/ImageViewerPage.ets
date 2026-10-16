@@ -21,10 +21,10 @@ interface ImageViewerParams {
 }
 
 /**
- * 多图沉浸式查看器 0.4.2：
+ * 多图沉浸式查看器 0.4.3：
  * - 顶栏仅 index/total（多图右上、避让状态栏，常显）；无关闭钮
- * - 缩放转场：同一 hero 层从缩略图全局矩形插值到最终展示矩形（contain / 长图宽铺满顶对齐）；
- *   结束帧即最终构图，再无缝交给 ZoomableImage；关闭反向缩回 thumb
+ * - 打开：不透明黑底 scrim 在原页上淡入 + hero 矩形缩放到最终构图；关闭反向淡出黑底露出原页
+ * - 源页与本页 pageTransition duration 0（无侧滑抽屉）；转场仅 scrim + rect-zoom
  */
 @Entry
 @Component
@@ -111,9 +111,9 @@ struct ImageViewerPage {
   }
 
   pageTransition() {
-    // 禁用默认右侧抽屉侧滑；缩放由 hero 矩形插值负责
-    PageTransitionEnter({ duration: 0 })
-    PageTransitionExit({ duration: 0 })
+    // 禁用默认侧滑/淡入淡出；原页亦 duration 0，由不透明黑底 scrim + hero 矩形缩放负责
+    PageTransitionEnter({ type: RouteType.None, duration: 0 })
+    PageTransitionExit({ type: RouteType.None, duration: 0 })
   }
 
   private syncTopInset(): void {
@@ -179,6 +179,9 @@ struct ImageViewerPage {
   }
 
   private beginEnterTransition(): void {
+    // 始终从透明页 + 黑底 0 起步，避免路由瞬间露出白底；原页在下方保持静止
+    this.bgOpacity = 0;
+    this.contentOpacity = 0;
     if (this.hasThumb && this.thumbW > 1 && this.thumbH > 1) {
       this.applyHeroRect({
         x: this.thumbX,
@@ -188,18 +191,15 @@ struct ImageViewerPage {
       });
       this.heroRadius = 6;
       this.showHeroOverlay = true;
-      this.bgOpacity = 0;
-      this.contentOpacity = 0;
       // 等首帧 onAreaChange 拿到真实视口再开动画
       setTimeout(() => {
         this.runEnterAnimation();
       }, 32);
     } else {
-      this.bgOpacity = 1;
-      this.contentOpacity = 1;
       this.showHeroOverlay = false;
-      this.enterDone = true;
-      this.enterStarted = true;
+      setTimeout(() => {
+        this.runEnterFadeOnly();
+      }, 16);
     }
   }
 
@@ -209,6 +209,7 @@ struct ImageViewerPage {
     }
     this.enterStarted = true;
     const dest = this.recomputeFinal();
+    // 不透明黑底与 hero 矩形缩放同步：原页上淡入黑幕同时放大
     this.getUIContext().animateTo({
       duration: ImageViewerNav.TRANSITION_MS,
       curve: Curve.EaseInOut
@@ -219,6 +220,26 @@ struct ImageViewerPage {
     });
     setTimeout(() => {
       this.finishEnterHandoff();
+    }, ImageViewerNav.TRANSITION_MS);
+  }
+
+  /** 无缩略图几何：仅不透明黑底淡入，再交出内容 */
+  private runEnterFadeOnly(): void {
+    if (this.enterStarted || this.dismissing) {
+      return;
+    }
+    this.enterStarted = true;
+    this.getUIContext().animateTo({
+      duration: ImageViewerNav.TRANSITION_MS,
+      curve: Curve.EaseInOut
+    }, () => {
+      this.bgOpacity = 1;
+    });
+    setTimeout(() => {
+      if (!this.dismissing) {
+        this.contentOpacity = 1;
+        this.enterDone = true;
+      }
     }, ImageViewerNav.TRANSITION_MS);
   }
 
@@ -292,6 +313,7 @@ struct ImageViewerPage {
       });
       this.heroRadius = 0;
       setTimeout(() => {
+        // 黑底淡出 + hero 缩回 thumb，露出下方静止原页
         this.getUIContext().animateTo({
           duration: ImageViewerNav.TRANSITION_MS - 40,
           curve: Curve.EaseInOut
@@ -310,7 +332,16 @@ struct ImageViewerPage {
         }, ImageViewerNav.TRANSITION_MS - 20);
       }, 16);
     } else {
-      router.back();
+      this.contentOpacity = 0;
+      this.getUIContext().animateTo({
+        duration: ImageViewerNav.TRANSITION_MS - 40,
+        curve: Curve.EaseInOut
+      }, () => {
+        this.bgOpacity = 0;
+      });
+      setTimeout(() => {
+        router.back();
+      }, ImageViewerNav.TRANSITION_MS - 20);
     }
   }
 
@@ -328,11 +359,11 @@ struct ImageViewerPage {
 
   build() {
     Stack() {
-      // 背景（几何转场时单独淡入）
+      // 不透明黑底 scrim：opacity 0→1 盖住静止原页；关闭时 1→0 露出原页
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#000000')
+        .backgroundColor('#FF000000')
         .opacity(this.bgOpacity)
 
       if (this.urls.length === 0) {

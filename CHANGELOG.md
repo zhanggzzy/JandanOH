@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3 (2026-10-16)
+
+- **ImageViewer 无侧滑转场**：源页（Index / FeedDetail / FeedSection / HotList）与查看器均 `pageTransition` duration 0，去掉残留抽屉式侧滑/淡入淡出
+- **不透明黑底 scrim**：打开时在静止原页上淡入黑幕并与 hero 矩形缩放同步；关闭时黑幕淡出露出原页；无缩略图几何时亦走淡入/淡出
+- 保留 0.4.2 无跳帧矩形插值与 chrome
+
 ## 0.4.2 (2026-10-16)
 
 - **无跳帧缩放转场**：hero 从缩略图全局矩形插值到最终展示矩形（普通图 contain 居中；长图 h/w≥2 宽铺满顶对齐），结束帧即最终构图，再无缝交给 ZoomableImage；关闭反向缩回 thumb

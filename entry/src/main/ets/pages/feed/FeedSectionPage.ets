@@ -29,6 +29,12 @@ struct FeedSectionPage {
     }
   }
 
+  /** 打开 ImageViewer 时禁止源页默认侧滑/淡出，配合查看器黑底 scrim */
+  pageTransition() {
+    PageTransitionEnter({ type: RouteType.None, duration: 0 })
+    PageTransitionExit({ type: RouteType.None, duration: 0 })
+  }
+
   build() {
     Column() {
       Row() {

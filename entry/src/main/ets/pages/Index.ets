@@ -303,6 +303,15 @@ struct Index {
     .hitTestBehavior(HitTestMode.Transparent)
   }
 
+  /**
+   * ImageViewer 自管黑底 scrim + 矩形缩放；源页禁止默认侧滑/淡入淡出，
+   * 否则 push/back 时列表会残留抽屉式位移，盖不住「原页上淡入黑底」。
+   */
+  pageTransition() {
+    PageTransitionEnter({ type: RouteType.None, duration: 0 })
+    PageTransitionExit({ type: RouteType.None, duration: 0 })
+  }
+
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       // 内容铺满屏高（含底栏下方），列表自带 bottom pad 滚动让位；无实心 dock
