@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 (2026-10-16)
+
+- **无跳帧缩放转场**：hero 从缩略图全局矩形插值到最终展示矩形（普通图 contain 居中；长图 h/w≥2 宽铺满顶对齐），结束帧即最终构图，再无缝交给 ZoomableImage；关闭反向缩回 thumb
+- 去掉 center-scale 全屏 Cover + sharedTransition 末尾跳变；`ImageLayoutUtil.computeFinalRect`；自然尺寸优先，加载中用 thumb 宽高比并可平滑校正
+- 保留 0.4.1 chrome：无关闭钮；页码仅多图、状态栏下右上常显
+
 ## 0.4.1 (2026-10-16)
 
 - **ImageViewer chrome**：去掉关闭按钮；页码仅多图时显示，固定在状态栏下方右上角常显（无需点按显隐）；单图不显示页码

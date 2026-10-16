@@ -4,7 +4,7 @@ import { ImageViewerNav, ThumbRectVp } from '../services/ImageViewerNav';
 /**
  * 列表 / 瀑布流 / 详情缩略图：
  * maxHeight 裁切长图 +「长图」/「查看长图」角标 + NSFW
- * 点击 → ImageViewer（sharedTransition + 缩略图几何，供缩放转场）
+ * 点击 → ImageViewer（缩略图全局矩形 + 自然尺寸，供无跳帧缩放转场）
  */
 @Component
 export struct FeedThumbImage {
@@ -21,18 +21,14 @@ export struct FeedThumbImage {
   onOpenImage?: (urls: string[], index: number) => void;
 
   @State private isLong: boolean = false;
-  @State private shareAsHero: boolean = false;
   private uid: number = ImageViewerNav.allocUid();
   private thumbX: number = 0;
   private thumbY: number = 0;
   private thumbW: number = 0;
   private thumbH: number = 0;
-
-  aboutToUpdate(): void {
-    if (this.shareAsHero && !ImageViewerNav.isHero(this.uid)) {
-      this.shareAsHero = false;
-    }
-  }
+  /** onComplete 自然像素尺寸 */
+  private natW: number = 0;
+  private natH: number = 0;
 
   private currentRect(): ThumbRectVp | undefined {
     if (this.thumbW > 1 && this.thumbH > 1) {
@@ -51,18 +47,29 @@ export struct FeedThumbImage {
     if (this.fullUrls.length === 0) {
       return;
     }
-    this.shareAsHero = true;
-    ImageViewerNav.open(this.fullUrls, this.imageIndex, this.uid, this.currentRect(), this.url);
+    // hero 优先用当前 index 的大图 URL，便于结束帧与 ZoomableImage 像素一致
+    let hero = this.fullUrls[this.imageIndex] ?? '';
+    if (hero.length === 0) {
+      hero = this.url;
+    }
+    ImageViewerNav.open(
+      this.fullUrls,
+      this.imageIndex,
+      this.uid,
+      this.currentRect(),
+      hero,
+      this.natW,
+      this.natH
+    );
   }
 
-  private shareOpts(): sharedTransitionOptions {
-    return {
-      duration: ImageViewerNav.TRANSITION_MS,
-      curve: Curve.EaseInOut,
-      type: SharedTransitionEffectType.Exchange
-    };
+  private onThumbComplete(width: number, height: number): void {
+    if (width > 0 && height > 0) {
+      this.natW = width;
+      this.natH = height;
+      this.isLong = ImageLayoutUtil.isLongAspect(width, height);
+    }
   }
-
 
   @Builder
   private thumbImage() {
@@ -75,10 +82,9 @@ export struct FeedThumbImage {
         .objectFit(ImageFit.Cover)
         .backgroundColor('#F0F0F0')
         .blur(this.maskNsfw ? 24 : 0)
-        .sharedTransition(this.shareAsHero ? ImageViewerNav.SHARE_ID : '', this.shareOpts())
         .onComplete((e) => {
-          if (e && e.width > 0 && e.height > 0) {
-            this.isLong = ImageLayoutUtil.isLongAspect(e.width, e.height);
+          if (e) {
+            this.onThumbComplete(e.width, e.height);
           }
         })
     } else if (this.layoutMode === 'detail') {
@@ -88,10 +94,9 @@ export struct FeedThumbImage {
         .constraintSize({ maxHeight: this.maxHeight })
         .objectFit(this.isLong ? ImageFit.Cover : ImageFit.Contain)
         .backgroundColor('#F0F0F0')
-        .sharedTransition(this.shareAsHero ? ImageViewerNav.SHARE_ID : '', this.shareOpts())
         .onComplete((e) => {
-          if (e && e.width > 0 && e.height > 0) {
-            this.isLong = ImageLayoutUtil.isLongAspect(e.width, e.height);
+          if (e) {
+            this.onThumbComplete(e.width, e.height);
           }
         })
     } else {
@@ -104,10 +109,9 @@ export struct FeedThumbImage {
         .borderRadius(6)
         .backgroundColor('#F0F0F0')
         .blur(this.maskNsfw ? 24 : 0)
-        .sharedTransition(this.shareAsHero ? ImageViewerNav.SHARE_ID : '', this.shareOpts())
         .onComplete((e) => {
-          if (e && e.width > 0 && e.height > 0) {
-            this.isLong = ImageLayoutUtil.isLongAspect(e.width, e.height);
+          if (e) {
+            this.onThumbComplete(e.width, e.height);
           }
         })
     }

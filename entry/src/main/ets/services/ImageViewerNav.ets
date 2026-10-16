@@ -9,13 +9,12 @@ export interface ThumbRectVp {
 }
 
 /**
- * 打开 ImageViewer：记录 hero 缩略图几何 + sharedTransition id，避免默认侧滑依赖。
+ * 打开 ImageViewer：记录 hero 缩略图几何 + 可选自然尺寸，供矩形插值转场。
  */
 export class ImageViewerNav {
-  static readonly SHARE_ID: string = 'jandan-iv-hero';
-  static readonly TRANSITION_MS: number = 320;
+  static readonly TRANSITION_MS: number = 360;
 
-  /** 当前作为共享元素源的 FeedThumbImage 实例 uid；0 = 无 */
+  /** 当前作为转场源的 FeedThumbImage 实例 uid；0 = 无 */
   static heroUid: number = 0;
   static thumbX: number = 0;
   static thumbY: number = 0;
@@ -23,6 +22,9 @@ export class ImageViewerNav {
   static thumbH: number = 0;
   static hasThumb: boolean = false;
   static heroUrl: string = '';
+  /** 自然像素尺寸；0 = 未知（用 thumb 宽高比估算终点） */
+  static imgNatW: number = 0;
+  static imgNatH: number = 0;
 
   private static nextUid: number = 1;
 
@@ -39,7 +41,15 @@ export class ImageViewerNav {
     return uid > 0 && ImageViewerNav.heroUid === uid;
   }
 
-  static open(urls: string[], index: number, uid: number, rect?: ThumbRectVp, heroUrl?: string): void {
+  static open(
+    urls: string[],
+    index: number,
+    uid: number,
+    rect?: ThumbRectVp,
+    heroUrl?: string,
+    imgNatW?: number,
+    imgNatH?: number
+  ): void {
     if (!urls || urls.length === 0) {
       return;
     }
@@ -52,6 +62,10 @@ export class ImageViewerNav {
     }
     ImageViewerNav.heroUid = uid;
     ImageViewerNav.heroUrl = (heroUrl && heroUrl.length > 0) ? heroUrl : (urls[i] ?? '');
+    const nw = imgNatW ?? 0;
+    const nh = imgNatH ?? 0;
+    ImageViewerNav.imgNatW = (nw > 0 && nh > 0) ? nw : 0;
+    ImageViewerNav.imgNatH = (nw > 0 && nh > 0) ? nh : 0;
     if (rect && rect.w > 1 && rect.h > 1) {
       ImageViewerNav.thumbX = rect.x;
       ImageViewerNav.thumbY = rect.y;
@@ -75,7 +89,9 @@ export class ImageViewerNav {
         thumbW: ImageViewerNav.thumbW,
         thumbH: ImageViewerNav.thumbH,
         hasThumb: ImageViewerNav.hasThumb,
-        heroUrl: ImageViewerNav.heroUrl
+        heroUrl: ImageViewerNav.heroUrl,
+        imgNatW: ImageViewerNav.imgNatW,
+        imgNatH: ImageViewerNav.imgNatH
       }
     }).catch(() => {});
   }
@@ -85,5 +101,7 @@ export class ImageViewerNav {
     ImageViewerNav.heroUid = 0;
     ImageViewerNav.hasThumb = false;
     ImageViewerNav.heroUrl = '';
+    ImageViewerNav.imgNatW = 0;
+    ImageViewerNav.imgNatH = 0;
   }
 }

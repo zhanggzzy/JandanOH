@@ -5,6 +5,7 @@ import { ZoomableImage } from '../../components/ZoomableImage';
 import { ImageViewerCache } from '../../services/ImageViewerCache';
 import { ImageViewerNav } from '../../services/ImageViewerNav';
 import { STORAGE_STATUS_BAR_PX } from '../../services/AppPreferences';
+import { ImageLayoutUtil, ImageRectVp } from '../../utils/ImageLayoutUtil';
 
 interface ImageViewerParams {
   urls?: string[];
@@ -15,12 +16,15 @@ interface ImageViewerParams {
   thumbH?: number;
   hasThumb?: boolean;
   heroUrl?: string;
+  imgNatW?: number;
+  imgNatH?: number;
 }
 
 /**
- * 多图沉浸式查看器 0.4.1：
- * - 顶栏仅 index/total（多图右上、避让状态栏，常显）；无关闭钮；单击不再显隐 chrome
- * - 缩放转场：sharedTransition + 无侧滑 pageTransition；有缩略图几何时用 overlay 从 thumb 放大/缩回
+ * 多图沉浸式查看器 0.4.2：
+ * - 顶栏仅 index/total（多图右上、避让状态栏，常显）；无关闭钮
+ * - 缩放转场：同一 hero 层从缩略图全局矩形插值到最终展示矩形（contain / 长图宽铺满顶对齐）；
+ *   结束帧即最终构图，再无缝交给 ZoomableImage；关闭反向缩回 thumb
  */
 @Entry
 @Component
@@ -37,11 +41,14 @@ struct ImageViewerPage {
   @State private thumbY: number = 0;
   @State private thumbW: number = 0;
   @State private thumbH: number = 0;
+  @State private imgNatW: number = 0;
+  @State private imgNatH: number = 0;
   /** 几何转场中的 hero 帧 */
   @State private heroX: number = 0;
   @State private heroY: number = 0;
   @State private heroW: number = 0;
   @State private heroH: number = 0;
+  @State private heroRadius: number = 6;
   @State private bgOpacity: number = 0;
   @State private contentOpacity: number = 0;
   @State private showHeroOverlay: boolean = false;
@@ -50,6 +57,12 @@ struct ImageViewerPage {
   @State private screenH: number = 780;
   private swiperController: SwiperController = new SwiperController();
   private enterDone: boolean = false;
+  private enterStarted: boolean = false;
+  private areaReady: boolean = false;
+  private finalX: number = 0;
+  private finalY: number = 0;
+  private finalW: number = 0;
+  private finalH: number = 0;
 
   aboutToAppear(): void {
     const params = router.getParams() as ImageViewerParams;
@@ -67,6 +80,8 @@ struct ImageViewerPage {
       this.thumbY = params.thumbY ?? 0;
       this.thumbW = params.thumbW ?? 0;
       this.thumbH = params.thumbH ?? 0;
+      this.imgNatW = params.imgNatW ?? 0;
+      this.imgNatH = params.imgNatH ?? 0;
       this.heroUrl = (params.heroUrl && params.heroUrl.length > 0)
         ? params.heroUrl
         : (this.urls[this.index] ?? '');
@@ -96,7 +111,7 @@ struct ImageViewerPage {
   }
 
   pageTransition() {
-    // 禁用默认右侧抽屉侧滑；缩放由 sharedTransition + hero overlay 负责
+    // 禁用默认右侧抽屉侧滑；缩放由 hero 矩形插值负责
     PageTransitionEnter({ duration: 0 })
     PageTransitionExit({ duration: 0 })
   }
@@ -135,39 +150,128 @@ struct ImageViewerPage {
     ImageViewerCache.prefetchAround(this.urls, this.index);
   }
 
+  /** 用于计算终点的宽高：优先自然尺寸，否则 thumb 宽高比 */
+  private aspectSource(): [number, number] {
+    if (this.imgNatW > 0 && this.imgNatH > 0) {
+      return [this.imgNatW, this.imgNatH];
+    }
+    if (this.thumbW > 1 && this.thumbH > 1) {
+      return [this.thumbW, this.thumbH];
+    }
+    return [0, 0];
+  }
+
+  private recomputeFinal(): ImageRectVp {
+    const src = this.aspectSource();
+    const rect = ImageLayoutUtil.computeFinalRect(src[0], src[1], this.screenW, this.screenH);
+    this.finalX = rect.x;
+    this.finalY = rect.y;
+    this.finalW = rect.w;
+    this.finalH = rect.h;
+    return rect;
+  }
+
+  private applyHeroRect(r: ImageRectVp): void {
+    this.heroX = r.x;
+    this.heroY = r.y;
+    this.heroW = r.w;
+    this.heroH = r.h;
+  }
 
   private beginEnterTransition(): void {
     if (this.hasThumb && this.thumbW > 1 && this.thumbH > 1) {
-      this.heroX = this.thumbX;
-      this.heroY = this.thumbY;
-      this.heroW = this.thumbW;
-      this.heroH = this.thumbH;
+      this.applyHeroRect({
+        x: this.thumbX,
+        y: this.thumbY,
+        w: this.thumbW,
+        h: this.thumbH
+      });
+      this.heroRadius = 6;
       this.showHeroOverlay = true;
       this.bgOpacity = 0;
       this.contentOpacity = 0;
+      // 等首帧 onAreaChange 拿到真实视口再开动画
       setTimeout(() => {
-        // 用当前测得的全屏尺寸作为终点（onAreaChange 可能已更新 screenW/H）
-        this.getUIContext().animateTo({
-          duration: ImageViewerNav.TRANSITION_MS,
-          curve: Curve.EaseInOut
-        }, () => {
-          this.heroX = 0;
-          this.heroY = 0;
-          this.heroW = this.screenW;
-          this.heroH = this.screenH;
-          this.bgOpacity = 1;
-        });
-        setTimeout(() => {
-          this.contentOpacity = 1;
-          this.showHeroOverlay = false;
-          this.enterDone = true;
-        }, ImageViewerNav.TRANSITION_MS);
+        this.runEnterAnimation();
       }, 32);
     } else {
       this.bgOpacity = 1;
       this.contentOpacity = 1;
       this.showHeroOverlay = false;
       this.enterDone = true;
+      this.enterStarted = true;
+    }
+  }
+
+  private runEnterAnimation(): void {
+    if (this.enterStarted || this.dismissing) {
+      return;
+    }
+    this.enterStarted = true;
+    const dest = this.recomputeFinal();
+    this.getUIContext().animateTo({
+      duration: ImageViewerNav.TRANSITION_MS,
+      curve: Curve.EaseInOut
+    }, () => {
+      this.applyHeroRect(dest);
+      this.heroRadius = 0;
+      this.bgOpacity = 1;
+    });
+    setTimeout(() => {
+      this.finishEnterHandoff();
+    }, ImageViewerNav.TRANSITION_MS);
+  }
+
+  /**
+   * 结束帧已是最终构图：先让 ZoomableImage 以同矩形叠上（contentOpacity=1），
+   * 再撤 hero。同 URL / 同矩形时视觉无跳。
+   */
+  private finishEnterHandoff(): void {
+    if (this.dismissing) {
+      return;
+    }
+    // 确保 hero 钉在最终矩形（防止 onAreaChange 竞态）
+    this.recomputeFinal();
+    this.applyHeroRect({
+      x: this.finalX,
+      y: this.finalY,
+      w: this.finalW,
+      h: this.finalH
+    });
+    this.heroRadius = 0;
+    this.contentOpacity = 1;
+    this.enterDone = true;
+    // 短延迟后撤 overlay：此时两层同矩形，瞬时切换无跳帧
+    setTimeout(() => {
+      if (!this.dismissing) {
+        this.showHeroOverlay = false;
+      }
+    }, 48);
+  }
+
+  /**
+   * 自然尺寸到达后：若与估算终点不同，平滑校正 hero / 已展示布局，避免跳变。
+   */
+  private onHeroImageSize(width: number, height: number): void {
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+    const prevW = this.imgNatW;
+    const prevH = this.imgNatH;
+    this.imgNatW = width;
+    this.imgNatH = height;
+    if (prevW === width && prevH === height) {
+      return;
+    }
+    const next = this.recomputeFinal();
+    if (this.showHeroOverlay && !this.dismissing) {
+      this.getUIContext().animateTo({
+        duration: 180,
+        curve: Curve.EaseOut
+      }, () => {
+        this.applyHeroRect(next);
+        this.heroRadius = 0;
+      });
     }
   }
 
@@ -177,22 +281,28 @@ struct ImageViewerPage {
     }
     this.dismissing = true;
     if (this.hasThumb && this.thumbW > 1 && this.thumbH > 1) {
-      // 反转：内容隐去，hero 从全屏缩回缩略图位置，再 pop
+      this.recomputeFinal();
       this.contentOpacity = 0;
       this.showHeroOverlay = true;
-      this.heroX = 0;
-      this.heroY = 0;
-      this.heroW = this.screenW;
-      this.heroH = this.screenH;
+      this.applyHeroRect({
+        x: this.finalX,
+        y: this.finalY,
+        w: this.finalW,
+        h: this.finalH
+      });
+      this.heroRadius = 0;
       setTimeout(() => {
         this.getUIContext().animateTo({
           duration: ImageViewerNav.TRANSITION_MS - 40,
           curve: Curve.EaseInOut
         }, () => {
-          this.heroX = this.thumbX;
-          this.heroY = this.thumbY;
-          this.heroW = this.thumbW;
-          this.heroH = this.thumbH;
+          this.applyHeroRect({
+            x: this.thumbX,
+            y: this.thumbY,
+            w: this.thumbW,
+            h: this.thumbH
+          });
+          this.heroRadius = 6;
           this.bgOpacity = 0;
         });
         setTimeout(() => {
@@ -235,9 +345,8 @@ struct ImageViewerPage {
               url: url,
               isActive: i === this.index,
               resetEpoch: this.resetEpoch,
-              shareHero: i === this.index && !this.showHeroOverlay,
               onToggleChrome: () => {
-                // 0.4.1：指标常显，单击不再切换 chrome
+                // 0.4.1+：指标常显，单击不再切换 chrome
               },
               onDismiss: () => {
                 this.close();
@@ -247,6 +356,11 @@ struct ImageViewerPage {
               },
               onRequestAdjacent: (dir: number) => {
                 this.goAdjacent(dir);
+              },
+              onImageSize: (w: number, h: number) => {
+                if (i === this.index) {
+                  this.onHeroImageSize(w, h);
+                }
               }
             })
           }, (url: string, i: number) => `iv-${i}-${url}`)
@@ -267,14 +381,14 @@ struct ImageViewerPage {
         .opacity(this.contentOpacity)
       }
 
-      // 几何 hero overlay：从缩略图 bounds 放大到全屏 / 关闭时缩回
+      // 几何 hero：thumb 矩形 → 最终展示矩形（非全屏 Cover）
       if (this.showHeroOverlay && this.heroUrl.length > 0) {
         Image(this.heroUrl)
           .objectFit(ImageFit.Cover)
           .width(this.heroW)
           .height(this.heroH)
           .position({ x: this.heroX, y: this.heroY })
-          .borderRadius(this.contentOpacity < 0.5 && this.heroW < this.screenW * 0.9 ? 6 : 0)
+          .borderRadius(this.heroRadius)
           .hitTestBehavior(HitTestMode.None)
       }
 
@@ -296,18 +410,21 @@ struct ImageViewerPage {
     }
     .width('100%')
     .height('100%')
+    .clip(true)
     .backgroundColor(Color.Transparent)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .onAreaChange((_o: Area, n: Area) => {
       const w = Number(n.width);
       const h = Number(n.height);
       if (!Number.isNaN(w) && !Number.isNaN(h) && w > 0 && h > 0) {
+        const changed = Math.abs(w - this.screenW) > 0.5 || Math.abs(h - this.screenH) > 0.5;
         this.screenW = w;
         this.screenH = h;
-        // 进入动画尚未开始时校正全屏目标尺寸
-        if (!this.enterDone && this.showHeroOverlay && this.heroW > this.thumbW + 1) {
-          this.heroW = w;
-          this.heroH = h;
+        this.areaReady = true;
+        if (changed && this.showHeroOverlay && this.enterStarted && !this.enterDone && !this.dismissing) {
+          // 进入动画进行中：用最新视口校正终点（animateTo 已在飞时直接钉终值）
+          const dest = this.recomputeFinal();
+          this.applyHeroRect(dest);
         }
       }
     })
