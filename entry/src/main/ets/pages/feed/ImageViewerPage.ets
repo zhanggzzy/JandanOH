@@ -21,11 +21,11 @@ interface ImageViewerParams {
 }
 
 /**
- * 多图沉浸式查看器 0.4.4：
+ * 多图沉浸式查看器 0.4.5：
  * - 顶栏仅 index/total（多图右上、避让状态栏，常显）；无关闭钮
  * - 打开：不透明黑底 scrim 在原页上淡入 + hero 矩形缩放到最终构图；关闭反向淡出黑底露出原页
  * - 源页与本页 pageTransition duration 0（无侧滑抽屉）；转场仅 scrim + rect-zoom
- * - 秒开：打开动画终点锁定缩略图宽高比，不等待全图 decode；比例接近时才可选平滑校正
+ * - 终点用列表 Image onComplete 自然宽高比（natW/natH），起点仍为屏幕 thumb bounds；hero 可用全图 URL
  */
 @Entry
 @Component
@@ -152,15 +152,16 @@ struct ImageViewerPage {
   }
 
   /**
-   * 秒开：打开/关闭动画终点用缩略图宽高比，不等待全图 decode。
-   * 无 thumb 时才回退自然尺寸。
+   * 打开/关闭动画终点：优先列表 Image onComplete 自然像素宽高比（natW/natH），
+   * 不用裁切后的 thumb 控件宽高比；无自然尺寸时才回退 thumb。
+   * 起点几何仍用屏幕 thumb bounds（beginEnterTransition）。
    */
   private aspectSource(): [number, number] {
-    if (this.thumbW > 1 && this.thumbH > 1) {
-      return [this.thumbW, this.thumbH];
-    }
     if (this.imgNatW > 0 && this.imgNatH > 0) {
       return [this.imgNatW, this.imgNatH];
+    }
+    if (this.thumbW > 1 && this.thumbH > 1) {
+      return [this.thumbW, this.thumbH];
     }
     return [0, 0];
   }
@@ -275,8 +276,8 @@ struct ImageViewerPage {
   }
 
   /**
-   * 全图自然尺寸到达：动画路径不依赖此回调。
-   * 仅在进入已完成、hero 仍在、且与 thumb 宽高比接近（相对差 ≤3%）时平滑校正，否则跳过以免跳变。
+   * 全图自然尺寸到达：若打开时列表未给出 natW/natH，进入完成后可平滑校正终点。
+   * 进入动画途中不改终点，以免跳变。
    */
   private onHeroImageSize(width: number, height: number): void {
     if (width <= 0 || height <= 0) {
@@ -289,17 +290,12 @@ struct ImageViewerPage {
     if (prevW === width && prevH === height) {
       return;
     }
-    // 秒开：进入动画途中不改终点
+    // 进入动画途中不改终点（终点已用列表 nat 或 thumb 回退）
     if (!this.enterDone || this.dismissing || !this.showHeroOverlay) {
       return;
     }
-    if (this.thumbW <= 1 || this.thumbH <= 1) {
-      return;
-    }
-    const thumbAspect = this.thumbW / this.thumbH;
-    const natAspect = width / height;
-    const denom = Math.max(thumbAspect, natAspect);
-    if (denom <= 0 || Math.abs(thumbAspect - natAspect) / denom > 0.03) {
+    // 列表已有自然尺寸则终点已正确，无需再校正
+    if (prevW > 0 && prevH > 0) {
       return;
     }
     const next = ImageLayoutUtil.computeFinalRect(width, height, this.screenW, this.screenH);

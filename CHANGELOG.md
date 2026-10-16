@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.5 (2026-10-16)
+
+- **ImageViewer 终点自然宽高比**：打开最终矩形用列表 Image `onComplete` 的 natW/natH，不再用裁切后的 thumb 控件宽高比；起点仍为屏幕 thumb bounds
+- hero 可用全图 URL（优先 `fullUrls[index]`）；无全图时回退 thumb URL
+- 保留 0.4.3/0.4.4 不透明黑底 scrim 与无侧滑 pageTransition
+
 ## 0.4.4 (2026-10-16)
 
 - **ImageViewer 秒开**：打开动画终点锁定缩略图宽高比，不等待全图 decode；hero 优先用列表 thumb URL

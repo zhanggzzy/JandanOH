@@ -4,7 +4,7 @@ import { ImageViewerNav, ThumbRectVp } from '../services/ImageViewerNav';
 /**
  * 列表 / 瀑布流 / 详情缩略图：
  * maxHeight 裁切长图 +「长图」/「查看长图」角标 + NSFW
- * 点击 → ImageViewer（缩略图全局矩形 + thumb URL hero，秒开宽高比转场）
+ * 点击 → ImageViewer（起点=屏幕 thumb bounds；终点宽高比=onComplete natW/natH；hero 可用全图 URL）
  */
 @Component
 export struct FeedThumbImage {
@@ -47,10 +47,10 @@ export struct FeedThumbImage {
     if (this.fullUrls.length === 0) {
       return;
     }
-    // 秒开：hero 用列表缩略图 URL（多半已解码），不等待全图 decode；查看器 Swiper 仍加载 fullUrls
-    let hero = this.url;
+    // hero 优先全图 URL（与终点自然宽高比一致）；无全图时回退列表 thumb URL
+    let hero = this.fullUrls[this.imageIndex] ?? '';
     if (hero.length === 0) {
-      hero = this.fullUrls[this.imageIndex] ?? '';
+      hero = this.url;
     }
     ImageViewerNav.open(
       this.fullUrls,

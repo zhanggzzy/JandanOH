@@ -9,7 +9,7 @@ export interface ThumbRectVp {
 }
 
 /**
- * 打开 ImageViewer：记录 hero 缩略图几何 / URL；自然尺寸可选（秒开动画不依赖）。
+ * 打开 ImageViewer：记录 thumb 屏幕几何（起点）、hero URL、列表 onComplete 自然尺寸（终点宽高比）。
  */
 export class ImageViewerNav {
   static readonly TRANSITION_MS: number = 360;
@@ -22,7 +22,7 @@ export class ImageViewerNav {
   static thumbH: number = 0;
   static hasThumb: boolean = false;
   static heroUrl: string = '';
-  /** 自然像素尺寸；0 = 未知。秒开终点用 thumb 宽高比，此值仅供可选无缝校正 */
+  /** 列表 Image onComplete 自然像素尺寸；优先作为打开终点宽高比；0 = 未知则回退 thumb */
   static imgNatW: number = 0;
   static imgNatH: number = 0;
 
