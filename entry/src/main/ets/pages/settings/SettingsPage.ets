@@ -1,5 +1,5 @@
 import router from '@ohos.router';
-import { common } from '@kit.AbilityKit';
+import { bundleManager, common } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
 import {
   AppPreferences,
@@ -30,11 +30,25 @@ struct SettingsPage {
   /** 拒绝超限 / 取消确认时强制重建 Toggle */
   @State private tabToggleEpoch: number = 0;
   @State private topInsetVp: number = 0;
+  /** 来自 bundle 的 versionName（AppScope/app.json5） */
+  @State private appVersionName: string = '';
 
   aboutToAppear(): void {
     const ctx = getContext(this) as common.UIAbilityContext;
     AppPreferences.ensureInit(ctx).catch(() => {});
     this.syncTopInset();
+    this.loadAppVersion();
+  }
+
+  private loadAppVersion(): void {
+    try {
+      const info = bundleManager.getBundleInfoForSelfSync(
+        bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT
+      );
+      this.appVersionName = info.versionName ?? '';
+    } catch (_e) {
+      this.appVersionName = '';
+    }
   }
 
   aboutToUpdate(): void {
@@ -313,6 +327,12 @@ struct SettingsPage {
             Text('关于')
               .fontSize(15)
               .fontColor($r('app.color.primary_text'))
+            if (this.appVersionName.length > 0) {
+              Text(`版本 ${this.appVersionName}`)
+                .fontSize(13)
+                .fontColor($r('app.color.primary_text'))
+                .margin({ top: 6 })
+            }
             Text('煎蛋 HarmonyOS NEXT 客户端\n顶栏设置 · 毛玻璃底栏 · 左右滑动切 Tab · 热榜筛选粘性条 · OO/XX 投票 · NSFW\n数据来自 api.jandan.net / i.jandan.net / WP REST\n请勿使用已失效的 oxwlxoj 接口')
               .fontSize(12)
               .fontColor($r('app.color.secondary_text'))

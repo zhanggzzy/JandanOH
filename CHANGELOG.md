@@ -2,6 +2,7 @@
 
 ## 0.4.0 (2026-10-15)
 
+- **设置 · 关于**：展示应用版本号（`bundleManager.getBundleInfoForSelfSync` → `versionName`，与 AppScope `app.json5` 一致）
 - **自定义 ImageViewer**：重写 `ImageViewerPage` + `ZoomableImage`（不依赖 `@ohos/photoview`）
 - 手势：捏合 1–5×（绕中心）；双击 1↔2.5×（长图：宽铺满 ↔ 顶对齐细节）；放大/长图平移 + 边缘阻尼；scale≈1 下滑关闭（阈值 120vp，跟随+淡出）；单击切换顶栏；横向翻页（放大时先平移，过边缘再翻页）
 - 长图：高/宽 ≥2，宽度铺满、顶对齐、纵向浏览
