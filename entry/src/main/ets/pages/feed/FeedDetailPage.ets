@@ -91,6 +91,11 @@ struct FeedDetailPage {
     return this.images.map((img: CommentImage) => img.getFullUrl());
   }
 
+  private listWithoutHot(): TucaoItem[] {
+    const hotIds: Set<number> = new Set(this.hot.map((item: TucaoItem) => item.id));
+    return this.list.filter((item: TucaoItem) => !hotIds.has(item.id));
+  }
+
   @Builder
   TucaoRow(item: TucaoItem) {
     Column() {
@@ -242,7 +247,7 @@ struct FeedDetailPage {
                 this.TucaoRow(item)
               }, (item: TucaoItem) => `hot-${item.id}`)
             }
-            ForEach(this.list, (item: TucaoItem) => {
+            ForEach(this.listWithoutHot(), (item: TucaoItem) => {
               this.TucaoRow(item)
             }, (item: TucaoItem) => `tucao-${item.id}`)
           }
