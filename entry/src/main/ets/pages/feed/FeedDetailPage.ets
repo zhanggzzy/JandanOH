@@ -1,3 +1,6 @@
+import { promptAction } from '@kit.ArkUI';
+import { AuthRequiredError } from '../../services/HttpClient';
+import { AuthGuard } from '../../utils/AuthGuard';
 import router from '@ohos.router';
 import { JandanApi } from '../../services/JandanApi';
 import { TucaoItem } from '../../models/TucaoItem';
@@ -83,6 +86,44 @@ struct FeedDetailPage {
     }
   }
 
+  @State private savingFavorite: boolean = false;
+
+  private async addFavorite(commentId: number): Promise<void> {
+    if (this.savingFavorite || commentId <= 0 || !AuthGuard.requireLogin('收藏')) {
+      return;
+    }
+    this.savingFavorite = true;
+    try {
+      await JandanApi.addFavorite(commentId);
+      promptAction.showToast({ message: '已收藏' });
+    } catch (e) {
+      if (e instanceof AuthRequiredError) {
+        AuthGuard.promptLoginDialog(e.message);
+      } else {
+        promptAction.showToast({ message: (e as Error).message || '收藏失败' });
+      }
+    } finally {
+      this.savingFavorite = false;
+    }
+  }
+
+  private tucaoRequest: number = 0;
+
+  private async refreshTucao(tucaoId: number): Promise<TucaoItem> {
+    const request = ++this.tucaoRequest;
+    const result = await JandanApi.fetchTucaoList(this.commentId);
+    if (request === this.tucaoRequest) {
+      this.hot = result.hot;
+      this.list = result.list;
+    }
+    const item = result.list.find((row: TucaoItem) => row.id === tucaoId) ??
+      result.hot.find((row: TucaoItem) => row.id === tucaoId);
+    if (item === undefined) {
+      throw new Error('站点未返回该吐槽的计数');
+    }
+    return item;
+  }
+
   private segments(): ContentSegment[] {
     return ContentParser.parse(this.content, this.images);
   }
@@ -117,7 +158,8 @@ struct FeedDetailPage {
         oo: item.vote_positive,
         xx: item.vote_negative,
         tucaoCount: 0,
-        showTucao: false
+        showTucao: false,
+        onRefreshRequired: (id: number): Promise<TucaoItem> => this.refreshTucao(id)
       })
     }
     .width('100%')
@@ -201,6 +243,10 @@ struct FeedDetailPage {
                 this.voteNegative = xx;
               }
             })
+            Button(this.savingFavorite ? '收藏中…' : '收藏', { type: ButtonType.Normal })
+              .enabled(!this.savingFavorite)
+              .alignSelf(ItemAlign.Start)
+              .onClick(() => this.addFavorite(this.commentId))
           }
           .width('100%')
           .padding(14)

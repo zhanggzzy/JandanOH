@@ -2,21 +2,28 @@ import { common } from '@kit.AbilityKit';
 import { JandanApi } from '../services/JandanApi';
 import { VoteStore } from '../services/VoteStore';
 import { AppPreferences } from '../services/AppPreferences';
+import { AuthSession, STORAGE_AUTH_UID } from '../services/AuthSession';
+import { AuthRequiredError } from '../services/HttpClient';
+import { TucaoItem } from '../models/TucaoItem';
+import { AuthGuard } from '../utils/AuthGuard';
 
 /**
- * OO / XX 投票条：乐观更新 + 本地 Preferences 防重复
+ * OO / XX 投票条，提交后用服务端计数覆盖乐观值。
  */
 @Component
 export struct VoteBar {
   @Prop commentId: number = 0;
   @Prop dataType: string = 'comment'; // comment | tucao
-  @Prop oo: number = 0;
-  @Prop xx: number = 0;
+  @Prop @Watch('syncCounts') oo: number = 0;
+  @Prop @Watch('syncCounts') xx: number = 0;
   @Prop tucaoCount: number = 0;
   showTucao: boolean = true;
   /** 投票成功后回写父组件计数（可选） */
   onVoted?: (likeType: string, oo: number, xx: number) => void;
 
+  onRefreshRequired?: (commentId: number) => Promise<TucaoItem>;
+
+  @StorageProp(STORAGE_AUTH_UID) @Watch('applyProps') uid: number = 0;
   @State private ooLocal: number = 0;
   @State private xxLocal: number = 0;
   @State private voted: string = ''; // '' | pos | neg
@@ -24,6 +31,8 @@ export struct VoteBar {
   @State private tip: string = '';
   private boundId: number = -1;
   private boundDataType: string = '';
+  private binding: number = 0;
+  private refreshPending: boolean = false;
 
   aboutToAppear(): void {
     this.applyProps();
@@ -37,68 +46,120 @@ export struct VoteBar {
   }
 
   private applyProps(): void {
+    this.binding++;
     this.boundId = this.commentId;
     this.boundDataType = this.dataType;
-    this.ooLocal = this.oo;
-    this.xxLocal = this.xx;
-    this.voted = this.commentId > 0 ? VoteStore.getVote(this.commentId, this.dataType) : '';
+    this.syncCounts();
+    this.voted = this.uid > 0 ? VoteStore.getVote(this.commentId, this.voteScope()) : '';
     this.tip = '';
     this.busy = false;
+    this.refreshPending = false;
+  }
+
+  private syncCounts(): void {
+    this.ooLocal = this.oo;
+    this.xxLocal = this.xx;
+  }
+
+  private voteScope(): string {
+    return `${this.dataType}:${this.uid}`;
   }
 
   private async ensurePrefs(): Promise<void> {
     try {
-      const ctx = getContext(this) as common.UIAbilityContext;
-      await AppPreferences.ensureInit(ctx);
-      if (this.commentId > 0 && this.voted.length === 0) {
-        this.voted = VoteStore.getVote(this.commentId, this.dataType);
-      }
+      await AppPreferences.ensureInit(getContext(this) as common.UIAbilityContext);
     } catch (_e) {
-      // ignore
+      // A Preferences failure does not prevent voting.
+    }
+  }
+
+  private async refreshCounts(id: number, likeType: string, binding: number): Promise<void> {
+    let oo: number;
+    let xx: number;
+    if (this.dataType === 'tucao' && this.onRefreshRequired) {
+      const item = await this.onRefreshRequired(id);
+      oo = item.vote_positive;
+      xx = item.vote_negative;
+    } else {
+      const item = await JandanApi.fetchCommentInfo(id);
+      oo = item.vote_positive;
+      xx = item.vote_negative;
+    }
+    if (this.binding === binding) {
+      this.ooLocal = oo;
+      this.xxLocal = xx;
+      this.refreshPending = false;
+      this.onVoted?.(likeType, oo, xx);
     }
   }
 
   private async doVote(likeType: string): Promise<void> {
-    if (this.commentId <= 0 || this.busy) {
+    if (this.commentId <= 0 || this.busy || !AuthGuard.requireLogin('OO/XX 投票')) {
       return;
     }
-    await this.ensurePrefs();
-    if (this.voted.length > 0) {
-      this.tip = '已投过票';
-      return;
-    }
+    const id = this.commentId;
+    const dataType = this.dataType;
+    const scope = this.voteScope();
+    const binding = this.binding;
+    const revision = AuthSession.getRevision();
     this.busy = true;
     this.tip = '';
-    const prevOo = this.ooLocal;
-    const prevXx = this.xxLocal;
-    // 乐观更新
-    if (likeType === 'pos') {
-      this.ooLocal = this.ooLocal + 1;
-    } else {
-      this.xxLocal = this.xxLocal + 1;
-    }
-    this.voted = likeType;
+    let prevOo = this.ooLocal;
+    let prevXx = this.xxLocal;
+    let accepted = this.refreshPending;
     try {
-      const result = await JandanApi.vote(this.commentId, likeType, this.dataType);
+      await this.ensurePrefs();
+      if (this.binding !== binding || AuthSession.getRevision() !== revision ||
+          !AuthGuard.requireLogin('OO/XX 投票')) {
+        return;
+      }
+      if (this.refreshPending) {
+        await this.refreshCounts(id, this.voted, binding);
+        return;
+      }
+      this.voted = VoteStore.getVote(id, scope);
+      if (this.voted.length > 0) {
+        this.tip = '已投过票';
+        return;
+      }
+      prevOo = this.ooLocal;
+      prevXx = this.xxLocal;
+      this.ooLocal = prevOo + (likeType === 'pos' ? 1 : 0);
+      this.xxLocal = prevXx + (likeType === 'neg' ? 1 : 0);
+      this.voted = likeType;
+      const result = await JandanApi.vote(id, likeType, dataType);
+      if (result.ok) {
+        accepted = true;
+        await VoteStore.markVoted(id, scope, likeType);
+      }
+      if (this.binding !== binding) {
+        return;
+      }
       if (!result.ok) {
         this.ooLocal = prevOo;
         this.xxLocal = prevXx;
         this.voted = '';
-        this.tip = result.msg.length > 0 ? result.msg : `投票失败(${result.error})`;
+        this.tip = result.msg;
         return;
       }
-      await VoteStore.markVoted(this.commentId, this.dataType, likeType);
-      if (this.onVoted) {
-        this.onVoted(likeType, this.ooLocal, this.xxLocal);
-      }
+      this.refreshPending = true;
+      await this.refreshCounts(id, likeType, binding);
     } catch (e) {
-      const err = e as Error;
-      this.ooLocal = prevOo;
-      this.xxLocal = prevXx;
-      this.voted = '';
-      this.tip = err.message ?? '网络错误';
+      if (e instanceof AuthRequiredError && !AuthSession.isLoggedIn()) {
+        AuthGuard.promptLoginDialog(e.message);
+      }
+      if (this.binding === binding) {
+        this.ooLocal = prevOo;
+        this.xxLocal = prevXx;
+        if (!accepted) {
+          this.voted = '';
+        }
+        this.tip = accepted ? '已提交投票，计数刷新失败，点 OO 或 XX 重试' : (e as Error).message;
+      }
     } finally {
-      this.busy = false;
+      if (this.binding === binding) {
+        this.busy = false;
+      }
     }
   }
 

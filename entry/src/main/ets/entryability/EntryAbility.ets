@@ -12,6 +12,9 @@ import {
   STORAGE_STATUS_BAR_PX
 } from '../services/AppPreferences';
 import { DEFAULT_HOME_TABS, homeTabsToJson } from '../constants/HomeTabConfig';
+import {
+  AuthSession, STORAGE_AUTH_LOGGED_IN, STORAGE_AUTH_NICKNAME, STORAGE_AUTH_UID
+} from '../services/AuthSession';
 import { FeedPreload } from '../services/FeedPreload';
 
 const DOMAIN = 0x0000;
@@ -31,6 +34,12 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate(STORAGE_STATUS_BAR_PX, 0);
     AppStorage.setOrCreate(STORAGE_NAV_INDICATOR_PX, 0);
     AppStorage.setOrCreate(STORAGE_CONTENT_BOTTOM_PAD_VP, 80);
+    AppStorage.setOrCreate(STORAGE_AUTH_LOGGED_IN, false);
+    AppStorage.setOrCreate(STORAGE_AUTH_NICKNAME, '');
+    AppStorage.setOrCreate(STORAGE_AUTH_UID, 0);
+    AuthSession.init(this.context).catch(() => {
+      hilog.warn(DOMAIN, 'JandanOH', '未能从本地恢复登录状态');
+    });
     AppPreferences.init(this.context).then(() => {
       hilog.info(DOMAIN, 'JandanOH', 'AppPreferences ready');
       FeedPreload.prefetchFromAppStorage().then(() => {

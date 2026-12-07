@@ -1,6 +1,8 @@
 import router from '@ohos.router';
 import { bundleManager, common } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
+import { AuthSession, STORAGE_AUTH_LOGGED_IN, STORAGE_AUTH_NICKNAME } from '../../services/AuthSession';
+import { AuthGuard } from '../../utils/AuthGuard';
 import {
   AppPreferences,
   STORAGE_HOME_TABS,
@@ -24,6 +26,9 @@ import {
 @Entry
 @Component
 struct SettingsPage {
+  @StorageProp(STORAGE_AUTH_LOGGED_IN) loggedIn: boolean = false;
+  @StorageProp(STORAGE_AUTH_NICKNAME) nickname: string = '';
+  @State private signingOut: boolean = false;
   @StorageLink(STORAGE_NSFW_ENABLED) nsfwEnabled: boolean = false;
   @StorageLink(STORAGE_HOME_TABS) homeTabsJson: string = '[]';
   @StorageLink(STORAGE_STATUS_BAR_PX) statusBarPx: number = 0;
@@ -171,6 +176,62 @@ struct SettingsPage {
     await this.persistTabs(next);
   }
 
+  private confirmLogout(): void {
+    AlertDialog.show({
+      title: '退出登录？',
+      message: '退出后需要重新登录才能投票或管理收藏。',
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '退出登录', action: () => this.logout() }
+    });
+  }
+
+  private async logout(): Promise<void> {
+    if (this.signingOut) {
+      return;
+    }
+    this.signingOut = true;
+    try {
+      await AuthSession.logout();
+      promptAction.showToast({ message: '已退出登录' });
+    } catch (e) {
+      promptAction.showToast({ message: (e as Error).message || '退出清理失败' });
+    } finally {
+      this.signingOut = false;
+    }
+  }
+
+  @Builder
+  AccountSettings() {
+    Column({ space: 10 }) {
+      Text('账号与收藏')
+        .fontSize(15)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.primary_text'))
+      if (this.loggedIn) {
+        Text(this.nickname || '煎蛋账号')
+          .fontSize(14)
+          .fontColor($r('app.color.secondary_text'))
+        Button('我的收藏', { type: ButtonType.Normal })
+          .enabled(!this.signingOut)
+          .onClick(() => {
+            router.pushUrl({ url: 'pages/account/FavoritesPage' }).catch(() => {
+              promptAction.showToast({ message: '无法打开收藏页，请重试' });
+            });
+          })
+        Button(this.signingOut ? '正在退出…' : '退出登录', { type: ButtonType.Normal })
+          .enabled(!this.signingOut)
+          .onClick(() => this.confirmLogout())
+      } else {
+        Button('登录煎蛋账号', { type: ButtonType.Normal })
+          .enabled(!this.signingOut)
+          .onClick(() => AuthGuard.openLogin())
+      }
+    }
+    .width('100%')
+    .padding(16)
+    .alignItems(HorizontalAlign.Start)
+  }
+
   build() {
     Column() {
       Row() {
@@ -193,6 +254,9 @@ struct SettingsPage {
 
       Scroll() {
         Column({ space: 0 }) {
+          this.AccountSettings()
+          Divider().color($r('app.color.divider'))
+
           Row() {
             Column() {
               Text('显示 NSFW 内容')

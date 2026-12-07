@@ -1,3 +1,7 @@
+import { JandanApi } from '../services/JandanApi';
+import { promptAction } from '@kit.ArkUI';
+import { AuthRequiredError } from '../services/HttpClient';
+import { AuthGuard } from '../utils/AuthGuard';
 import { CommentItem } from '../models/CommentItem';
 import { ContentParser, ContentSegment, ContentSegmentType } from '../utils/ContentParser';
 import { DateUtil } from '../utils/DateUtil';
@@ -12,6 +16,27 @@ export struct FeedCard {
   /** NSFW 入口遮罩（女装等） */
   @Prop maskNsfw: boolean = false;
   onOpenDetail?: (item: CommentItem) => void;
+
+  @State private savingFavorite: boolean = false;
+
+  private async addFavorite(commentId: number): Promise<void> {
+    if (this.savingFavorite || commentId <= 0 || !AuthGuard.requireLogin('收藏')) {
+      return;
+    }
+    this.savingFavorite = true;
+    try {
+      await JandanApi.addFavorite(commentId);
+      promptAction.showToast({ message: '已收藏' });
+    } catch (e) {
+      if (e instanceof AuthRequiredError) {
+        AuthGuard.promptLoginDialog(e.message);
+      } else {
+        promptAction.showToast({ message: (e as Error).message || '收藏失败' });
+      }
+    } finally {
+      this.savingFavorite = false;
+    }
+  }
 
   private segments(): ContentSegment[] {
     return ContentParser.parse(this.item.content, this.item.images);
@@ -103,8 +128,16 @@ export struct FeedCard {
         oo: this.item.vote_positive,
         xx: this.item.vote_negative,
         tucaoCount: this.item.sub_comment_count,
-        showTucao: true
+        showTucao: true,
+        onVoted: (_likeType: string, oo: number, xx: number) => {
+          this.item.vote_positive = oo;
+          this.item.vote_negative = xx;
+        }
       })
+      Button(this.savingFavorite ? '收藏中…' : '收藏', { type: ButtonType.Normal })
+        .enabled(!this.savingFavorite)
+        .alignSelf(ItemAlign.Start)
+        .onClick(() => this.addFavorite(this.item.id))
     }
     // Full available width; side gutters come from parent List padding
     .width('100%')
