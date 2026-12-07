@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import {
   AppPreferences,
+  STORAGE_ACCOUNT_ENABLED,
   STORAGE_CURRENT_TAB,
   STORAGE_HOME_TABS,
   STORAGE_CONTENT_BOTTOM_PAD_VP,
@@ -34,13 +35,16 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate(STORAGE_STATUS_BAR_PX, 0);
     AppStorage.setOrCreate(STORAGE_NAV_INDICATOR_PX, 0);
     AppStorage.setOrCreate(STORAGE_CONTENT_BOTTOM_PAD_VP, 80);
+    AppStorage.setOrCreate(STORAGE_ACCOUNT_ENABLED, false);
     AppStorage.setOrCreate(STORAGE_AUTH_LOGGED_IN, false);
     AppStorage.setOrCreate(STORAGE_AUTH_NICKNAME, '');
     AppStorage.setOrCreate(STORAGE_AUTH_UID, 0);
-    AuthSession.init(this.context).catch(() => {
-      hilog.warn(DOMAIN, 'JandanOH', '未能从本地恢复登录状态');
-    });
     AppPreferences.init(this.context).then(() => {
+      if (AppPreferences.isAccountEnabled()) {
+        AuthSession.init(this.context).catch(() => {
+          hilog.warn(DOMAIN, 'JandanOH', '未能从本地恢复登录状态');
+        });
+      }
       hilog.info(DOMAIN, 'JandanOH', 'AppPreferences ready');
       FeedPreload.prefetchFromAppStorage().then(() => {
         hilog.info(DOMAIN, 'JandanOH', 'launch prefetch done');

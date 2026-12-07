@@ -1,4 +1,5 @@
 import router from '@ohos.router';
+import { STORAGE_ACCOUNT_ENABLED } from '../../services/AppPreferences';
 import { FavoriteItem } from '../../models/FavoriteItem';
 import { AuthSession, STORAGE_AUTH_LOGGED_IN } from '../../services/AuthSession';
 import { AuthRequiredError } from '../../services/HttpClient';
@@ -10,6 +11,7 @@ import { HtmlUtil } from '../../utils/HtmlUtil';
 @Entry
 @Component
 struct FavoritesPage {
+  @StorageProp(STORAGE_ACCOUNT_ENABLED) @Watch('onAuthChanged') accountEnabled: boolean = false;
   @StorageProp(STORAGE_AUTH_LOGGED_IN) @Watch('onAuthChanged') loggedIn: boolean = false;
   @State private items: FavoriteItem[] = [];
   @State private more: boolean = true;
@@ -21,7 +23,7 @@ struct FavoritesPage {
 
   onPageShow(): void {
     this.visible = true;
-    if (this.loggedIn && this.nextPage === 1) {
+    if (this.accountEnabled && this.loggedIn && this.nextPage === 1) {
       this.loadNextPage();
     }
   }
@@ -32,7 +34,7 @@ struct FavoritesPage {
 
   private onAuthChanged(): void {
     this.resetList();
-    if (this.visible && this.loggedIn) {
+    if (this.visible && this.accountEnabled && this.loggedIn) {
       this.loadNextPage();
     }
   }
@@ -154,7 +156,7 @@ struct FavoritesPage {
           .fontColor($r('app.color.accent'))
           .onClick(() => router.back())
         Blank()
-        Text('我的收藏')
+        Text(this.accountEnabled ? '我的收藏' : '账号功能')
           .fontSize(17)
           .fontWeight(FontWeight.Medium)
         Blank()
@@ -164,7 +166,12 @@ struct FavoritesPage {
       .padding({ left: 16, right: 16 })
       .backgroundColor($r('app.color.card_background'))
 
-      if (!this.loggedIn) {
+      if (!this.accountEnabled) {
+        Text('账号功能未开启')
+          .margin({ top: 32, bottom: 12 })
+        Button('前往设置')
+          .onClick(() => AuthGuard.openSettings())
+      } else if (!this.loggedIn) {
         Text('登录后可以查看我的收藏')
           .margin({ top: 32, bottom: 12 })
         Button('去登录')

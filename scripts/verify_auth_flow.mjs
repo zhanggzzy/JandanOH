@@ -65,7 +65,7 @@ const noAsset = () => Object.assign(new Error('mock unavailable'), { code: 24000
 function resetMocks() {
   Object.assign(state, {
     app: new Map(), prefs: new Map(), assetValue: undefined, assetUnavailable: false, events: [],
-    requests: [], destroyed: 0, dialogs: [], route: '', respond: () => mockResponse({ code: 0, data: member })
+    requests: [], destroyed: 0, dialogs: [], route: '', authStorageOpens: 0, webCookieReads: 0, respond: () => mockResponse({ code: 0, data: member })
   });
   globalThis.AppStorage = {
     setOrCreate(key, value) {
@@ -95,9 +95,15 @@ function resetMocks() {
       }
     },
     webview: {
-      WebviewController: { initializeWebEngine: () => state.events.push('web:init') },
+      WebviewController: class {
+        static initializeWebEngine() { state.events.push('web:init'); }
+      },
       WebCookieManager: {
         clearAllCookiesSync: () => state.events.push('web:clear'),
+        fetchCookieSync() {
+          state.webCookieReads++;
+          return '';
+        },
         saveCookieAsync: async () => { state.events.push('web:flush'); }
       }
     },
@@ -112,11 +118,15 @@ function resetMocks() {
     },
     '@ohos.data.preferences': {
       async getPreferences(_context, name) {
+        if (name === 'jandan_oh_auth') state.authStorageOpens++;
         if (!state.prefs.has(name)) state.prefs.set(name, new Map());
         const values = state.prefs.get(name);
         return {
           get: async (key, fallback) => values.get(key) ?? fallback,
-          put: async (key, value) => { values.set(key, value); },
+          put: async (key, value) => {
+            if (key === 'account_enabled') state.events.push('prefs:account_enabled:' + value);
+            values.set(key, value);
+          },
           delete: async (key) => { values.delete(key); },
           flush: async () => { state.events.push('prefs:flush'); }
         };
@@ -144,19 +154,26 @@ function loadProduct(path) {
   return import(new URL(path + '.ets?v=' + moduleVersion, ets));
 }
 
-async function sessionFixture(restart = false) {
-  if (!restart) resetMocks();
+async function sessionFixture(restart = false, enabled = true) {
+  if (restart) {
+    state.app.clear();
+  } else {
+    resetMocks();
+    if (enabled) state.prefs.set('jandan_oh_prefs', new Map([['account_enabled', true]]));
+  }
   moduleVersion++;
   const { AuthSession } = await loadProduct('services/AuthSession');
+  const { AppPreferences } = await loadProduct('services/AppPreferences');
   const { AuthRequiredError, HttpClient } = await loadProduct('services/HttpClient');
   const { JandanApi } = await loadProduct('services/JandanApi');
   const { AuthGuard } = await loadProduct('utils/AuthGuard');
   const endpoints = await loadProduct('constants/Endpoints');
   const { buildCookieHeader } = await loadProduct('services/AuthCookieParser');
   const cookie = buildCookieHeader(fixtureCookies);
-  await AuthSession.init({});
+  await AppPreferences.init({});
+  if (AppPreferences.isAccountEnabled()) await AuthSession.init({});
   return {
-    AuthSession, AuthRequiredError, HttpClient, JandanApi, AuthGuard, endpoints, cookie,
+    AppPreferences, AuthSession, AuthRequiredError, HttpClient, JandanApi, AuthGuard, endpoints, cookie,
     login: () => AuthSession.completeWebLogin(cookie)
   };
 }
@@ -165,7 +182,7 @@ async function sessionFixture(restart = false) {
 function componentLogic(file, name, globals) {
   let text = source(file).split('struct ' + name + ' {')[1];
   text = text.split(/\n  (?:@Builder|build\(\))/)[0];
-  text = text.replace(/@(StorageProp|Watch)\([^)]*\)\s*|@(State|Prop)\s*/g, '');
+  text = text.replace(/@(StorageLink|StorageProp|Watch)\([^)]*\)\s*|@(State|Prop)\s*/g, '');
   const code = stripTypeScriptTypes('(class ' + name + ' {' + text + '})');
   return new Function(...Object.keys(globals), 'return ' + code)(...Object.values(globals));
 }
@@ -524,8 +541,179 @@ async function ac7() {
   console.log('PASS both routes, unchanged dependency manifests, work branch, basic ArkTS style scan');
 }
 
+
+async function settingsLogic(fixture) {
+  const { ACCOUNT_ENABLE_NOTICE_TITLE, ACCOUNT_ENABLE_NOTICE_MESSAGE } = await loadProduct('services/AccountGate');
+  const SettingsPage = componentLogic('pages/settings/SettingsPage.ets', 'SettingsPage', {
+    AppPreferences: fixture.AppPreferences, AuthSession: fixture.AuthSession,
+    ACCOUNT_ENABLE_NOTICE_TITLE, ACCOUNT_ENABLE_NOTICE_MESSAGE,
+    getContext: () => ({}), promptAction: mock.promptAction
+  });
+  return Object.assign(new SettingsPage(), {
+    accountReady: true, accountEnabled: fixture.AppPreferences.isAccountEnabled()
+  });
+}
+
+async function ac8() {
+  let fixture = await sessionFixture(false, false);
+  const { resolveAccountAction, shouldAttachSessionCookie } = await loadProduct('services/AccountGate');
+  const { endpoints } = fixture;
+  const vote = endpoints.voteUrl();
+  const logout = endpoints.memberLogoutUrl();
+  for (const [enabled, loggedIn, expected] of [
+    [false, false, 'disabled'], [false, true, 'disabled'],
+    [true, false, 'login_required'], [true, true, 'allowed']
+  ]) {
+    assert.equal(resolveAccountAction(enabled, loggedIn), expected);
+    assert.equal(shouldAttachSessionCookie(enabled, loggedIn, '', vote, logout), expected === 'allowed');
+  }
+  assert.equal(shouldAttachSessionCookie(false, true, 'logout', logout, logout), true);
+  assert.equal(shouldAttachSessionCookie(false, true, 'logout', vote, logout), false);
+  assert.equal(shouldAttachSessionCookie(false, false, 'login', endpoints.memberInfoUrl(), logout), false);
+  assert.equal(fixture.AppPreferences.isAccountEnabled(), false);
+  assert.equal(state.authStorageOpens, 0);
+  for (const label of ['OO/XX 投票', '收藏']) {
+    assert.equal(fixture.AuthGuard.requireLogin(label), false);
+    const dialog = state.dialogs.at(-1);
+    assert.equal(dialog.title, '账号功能未开启');
+    dialog.secondaryButton.action();
+    assert.equal(state.route, 'pages/settings/SettingsPage');
+  }
+
+  const ability = source('entryability/EntryAbility.ets');
+  assert.match(ability, /STORAGE_ACCOUNT_ENABLED, false\)[\s\S]*AppPreferences\.init\(this\.context\)\.then\(\(\) => \{\s*if \(AppPreferences\.isAccountEnabled\(\)\) \{\s*AuthSession\.init/);
+  const settingsUI = source('pages/settings/SettingsPage.ets').split('AccountSettings() {')[1].split('  build()')[0];
+  assert.match(settingsUI, /Toggle\([\s\S]*if \(this\.accountEnabled\) \{[\s\S]*'我的收藏'[\s\S]*'退出登录'[\s\S]*'登录煎蛋账号'/);
+  assert.match(source('pages/account/LoginPage.ets'),
+    /if \(!this\.accountEnabled\) \{\s*Text\('账号功能未开启'\)[\s\S]*?AuthGuard\.openSettings\(\)[\s\S]*?else \{[\s\S]*?Web\(\{/);
+  assert.match(source('pages/account/FavoritesPage.ets'),
+    /if \(!this\.accountEnabled\) \{\s*Text\('账号功能未开启'\)[\s\S]*?AuthGuard\.openSettings\(\)/);
+
+  const oldSession = JSON.stringify({ cookies: fixture.cookie, member });
+  state.assetValue = new TextEncoder().encode(oldSession);
+  state.prefs.set('jandan_oh_auth', new Map([['session', oldSession]]));
+  fixture = await sessionFixture(true);
+  await fixture.AuthSession.init({});
+  assert.equal(state.authStorageOpens, 0);
+  assert.equal(fixture.AuthSession.isLoggedIn(), false);
+  assert.equal(fixture.AuthSession.getCookieHeaderForUrl(vote), '');
+  await assert.rejects(fixture.login(), /账号功能未开启/);
+  await fixture.AuthSession.logout();
+  for (const url of [endpoints.memberInfoUrl(), endpoints.favoriteListUrl(1), logout]) {
+    await assert.rejects(fixture.HttpClient.getJson(url), fixture.AuthRequiredError);
+  }
+  await assert.rejects(fixture.JandanApi.addFavorite(1), fixture.AuthRequiredError);
+
+  const LoginPage = componentLogic('pages/account/LoginPage.ets', 'LoginPage', {
+    LOGIN_PAGE_URL: endpoints.LOGIN_PAGE_URL, webview: mock.webview, AppPreferences: fixture.AppPreferences
+  });
+  const loginPage = new LoginPage();
+  loginPage.onPageShow();
+  await loginPage.checkLogin(true);
+  loginPage.onPageHide();
+  assert.equal(state.webCookieReads, 0);
+  const FavoritesPage = componentLogic('pages/account/FavoritesPage.ets', 'FavoritesPage', {
+    AuthSession: fixture.AuthSession
+  });
+  const favorites = Object.assign(new FavoritesPage(), { loggedIn: true });
+  favorites.onPageShow();
+  await favorites.loadNextPage();
+  assert.equal(state.requests.length, 0);
+  console.log('PASS 4-state matrix, default off, disabled settings prompt and direct routes, no storage reads or account network');
+
+  const settings = await settingsLogic(fixture);
+  state.events.length = 0;
+  settings.onAccountToggle(true);
+  await state.dialogs.at(-1).secondaryButton.action();
+  assert.deepEqual(state.events, [
+    'web:init', 'web:clear', 'web:flush', 'asset:remove', 'prefs:flush',
+    'app:auth_nickname', 'app:auth_uid', 'app:auth_logged_in',
+    'prefs:account_enabled:true', 'prefs:flush', 'app:pref_account_enabled'
+  ]);
+  assert.equal(fixture.AppPreferences.isAccountEnabled(), true);
+  assert.equal(fixture.AuthSession.isLoggedIn(), false);
+  assert.equal(state.assetValue, undefined);
+  assert.equal(state.prefs.get('jandan_oh_auth').has('session'), false);
+  assert.equal(fixture.AuthSession.getCookieHeaderForUrl(vote), '');
+  assert.equal(state.requests.length, 0);
+  assert.equal(fixture.AuthGuard.requireLogin('收藏'), false);
+  state.dialogs.at(-1).secondaryButton.action();
+  assert.equal(state.route, 'pages/account/LoginPage');
+  console.log('PASS phase A: enabling clears both stored sessions and web state before saving, stays logged out');
+
+  fixture = await sessionFixture(true);
+  assert.equal(fixture.AppPreferences.isAccountEnabled(), true);
+  assert.equal(fixture.AuthSession.isLoggedIn(), false);
+  assert.equal(fixture.AuthSession.getCookieHeaderForUrl(vote), '');
+  assert.equal(state.requests.length, 0);
+
+  const { buildCookieHeader } = await loadProduct('services/AuthCookieParser');
+  const newSession = buildCookieHeader({ ...fixtureCookies, egg_auth: 'mock-fresh-session' });
+  await fixture.AuthSession.completeWebLogin(newSession);
+  fixture = await sessionFixture(true);
+  assert.ok(fixture.AuthSession.getCookieHeaderForUrl(vote) === newSession);
+  assert.equal(fixture.AuthGuard.requireLogin('收藏'), true);
+  assert.equal(state.requests.at(-1).url, endpoints.memberInfoUrl());
+  console.log('PASS phase B: cold start stays logged out until a new official login, then restores only the new session');
+
+  const enabledSettings = await settingsLogic(fixture);
+  state.requests.length = 0;
+  state.events.length = 0;
+  enabledSettings.onAccountToggle(false);
+  const confirmation = state.dialogs.at(-1);
+  assert.equal(confirmation.title, '关闭账号功能？');
+  confirmation.primaryButton.action();
+  assert.equal(state.requests.length, 0);
+  assert.equal(fixture.AppPreferences.isAccountEnabled(), true);
+  assert.equal(fixture.AuthSession.isLoggedIn(), true);
+  await confirmation.secondaryButton.action();
+  assert.deepEqual(state.requests.map(({ url }) => url), [logout]);
+  assert.ok(state.requests[0].headers.Cookie === newSession);
+  assert.deepEqual(state.events, [
+    'web:init', 'web:clear', 'web:flush', 'asset:remove', 'prefs:flush',
+    'app:auth_nickname', 'app:auth_uid', 'app:auth_logged_in',
+    'prefs:account_enabled:false', 'prefs:flush', 'app:pref_account_enabled'
+  ]);
+  assert.equal(fixture.AuthSession.getCookieHeaderForUrl(vote), '');
+  assert.equal(fixture.AppPreferences.isAccountEnabled(), false);
+  assert.equal(state.assetValue, undefined);
+  console.log('PASS confirmed signed-in switch-off executes the full logout chain before persisting false');
+}
+
+async function ac9() {
+  let fixture = await sessionFixture(false, false);
+  const settings = await settingsLogic(fixture);
+  const prefs = state.prefs.get('jandan_oh_prefs');
+  state.events.length = 0;
+  settings.onAccountToggle(true);
+  const dialog = state.dialogs.at(-1);
+  assert.equal(settings.accountToggleEpoch, 1);
+  assert.equal(settings.accountEnabled, false);
+  assert.equal(prefs.has('account_enabled'), false);
+  assert.equal(dialog.title, '开启账号功能？');
+  for (const content of [/jandan\.net\/app/, /安卓版、iOS 版和微信小程序/, /第三方客户端/, /不承担相关损失/,
+    /不收集、不存储密码/, /煎蛋官方网页/]) {
+    assert.match(dialog.message, content);
+  }
+  dialog.primaryButton.action();
+  assert.equal(prefs.has('account_enabled'), false);
+  assert.equal(fixture.AppPreferences.isAccountEnabled(), false);
+  assert.deepEqual(state.events, []);
+
+  settings.onAccountToggle(true);
+  await state.dialogs.at(-1).secondaryButton.action();
+  assert.equal(prefs.get('account_enabled'), true);
+  fixture = await sessionFixture(true);
+  assert.equal(fixture.AppPreferences.isAccountEnabled(), true);
+  assert.equal(fixture.AuthSession.isLoggedIn(), false);
+  const code = source('pages/settings/SettingsPage.ets');
+  assert.match(code, /accountToggleEpoch\+\+[\s\S]*?AlertDialog\.show/);
+  assert.match(code, /ForEach\(\[this\.accountToggleEpoch\][\s\S]*Toggle\(/);
+  console.log('PASS toggle rolls back for notice, cancellation does not save, confirmation persists across process rebuild');
+}
+
 const cases = new Map([['AC-1', ac1], ['AC-2', ac2], ['AC-3', ac3], ['AC-4', ac4],
-  ['AC-5', ac5], ['AC-6', ac6], ['AC-7', ac7]]);
+  ['AC-5', ac5], ['AC-6', ac6], ['AC-7', ac7], ['AC-8', ac8], ['AC-9', ac9]]);
 const args = process.argv.slice(2);
 let selected;
 if (args.length === 1 && args[0] === '--all') {
@@ -533,7 +721,7 @@ if (args.length === 1 && args[0] === '--all') {
 } else if (args.length === 2 && args[0] === '--ac' && cases.has(args[1])) {
   selected = [[args[1], cases.get(args[1])]];
 } else {
-  console.error('Usage: node scripts/verify_auth_flow.mjs --all | --ac AC-1..AC-7');
+  console.error('Usage: node scripts/verify_auth_flow.mjs --all | --ac AC-1..AC-9');
   process.exit(2);
 }
 

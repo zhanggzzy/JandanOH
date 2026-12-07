@@ -1,10 +1,12 @@
 import { common } from '@kit.AbilityKit';
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { memberInfoUrl, memberLogoutUrl } from '../constants/Endpoints';
+import { memberInfoUrl, memberLogoutUrl, SITE_API } from '../constants/Endpoints';
 import { MemberInfo } from '../models/MemberInfo';
 import { buildCookieHeader, isJandanCookieDomain, parseSessionCookies } from './AuthCookieParser';
 import { AuthStorage } from './AuthStorage';
+import { AppPreferences } from './AppPreferences';
+import { shouldAttachSessionCookie } from './AccountGate';
 import { AuthRequiredError } from './HttpClient';
 import { JandanApi } from './JandanApi';
 
@@ -27,7 +29,7 @@ export class AuthSession {
   private static revision: number = 0;
 
   static init(context: common.Context): Promise<void> {
-    if (AuthSession.storage !== null) {
+    if (!AppPreferences.isAccountEnabled() || AuthSession.storage !== null) {
       return AuthSession.operations;
     }
     const storage = new AuthStorage(context);
@@ -35,7 +37,7 @@ export class AuthSession {
     let restoredRevision = -1;
     return AuthSession.enqueue(async () => {
       const raw = await storage.load();
-      if (raw.length === 0) {
+      if (raw.length === 0 || !AppPreferences.isAccountEnabled()) {
         return;
       }
       try {
@@ -52,7 +54,7 @@ export class AuthSession {
         // Ignore unreadable stored data without logging it.
       }
     }).then(() => {
-      if (restoredRevision === AuthSession.revision) {
+      if (restoredRevision === AuthSession.revision && AuthSession.isLoggedIn()) {
         AuthSession.refreshMember(restoredRevision);
       }
     });
@@ -61,7 +63,7 @@ export class AuthSession {
   private static async refreshMember(revision: number): Promise<void> {
     try {
       const member = await JandanApi.fetchMemberInfo();
-      if (AuthSession.revision === revision && AuthSession.phase.length === 0) {
+      if (AuthSession.revision === revision && AuthSession.isLoggedIn()) {
         AuthSession.setMember(member);
       }
     } catch (_e) {
@@ -70,28 +72,53 @@ export class AuthSession {
   }
 
   static isLoggedIn(): boolean {
-    return AuthSession.phase.length === 0 && AuthSession.member.id > 0;
+    return AppPreferences.isAccountEnabled() && AuthSession.phase.length === 0 && AuthSession.member.id > 0;
   }
 
   static getRevision(): number {
     return AuthSession.revision;
   }
 
+  static canRequest(url: string): boolean {
+    if (url === memberLogoutUrl() && AuthSession.phase === 'logout') {
+      return true;
+    }
+    return !url.startsWith(`${SITE_API}/member/`) || AppPreferences.isAccountEnabled();
+  }
+
   static getCookieHeaderForUrl(url: string): string {
-    if (!isJandanCookieDomain(url)) {
+    if (!isJandanCookieDomain(url) || !shouldAttachSessionCookie(
+      AppPreferences.isAccountEnabled(), AuthSession.isLoggedIn(), AuthSession.phase, url, memberLogoutUrl()
+    )) {
       return '';
     }
     if (AuthSession.phase === 'login') {
       return url === memberInfoUrl() ? AuthSession.pendingCookies : '';
     }
-    if (AuthSession.phase === 'logout') {
-      return url === memberLogoutUrl() ? AuthSession.cookies : '';
-    }
-    return AuthSession.isLoggedIn() ? AuthSession.cookies : '';
+    return AuthSession.cookies;
+  }
+
+  static prepareFreshOnEnable(context: common.Context): Promise<void> {
+    return AuthSession.enqueue(async () => {
+      AuthSession.storage = AuthSession.storage ?? new AuthStorage(context);
+      AuthSession.phase = 'clearing';
+      try {
+        await AuthSession.clearLocal();
+      } finally {
+        AuthSession.phase = '';
+      }
+    });
   }
 
   static completeWebLogin(rawCookieString: string): Promise<void> {
+    const revision = AuthSession.revision;
     return AuthSession.enqueue(async () => {
+      if (!AppPreferences.isAccountEnabled()) {
+        throw new Error('账号功能未开启');
+      }
+      if (AuthSession.revision !== revision) {
+        throw new Error('登录状态已变更，请重试');
+      }
       const storage = AuthSession.storage;
       if (storage === null) {
         throw new Error('登录服务尚未就绪，请重试');
@@ -131,6 +158,9 @@ export class AuthSession {
 
   static logout(): Promise<void> {
     return AuthSession.enqueue(async () => {
+      if (!AppPreferences.isAccountEnabled()) {
+        return;
+      }
       AuthSession.phase = 'logout';
       try {
         try {

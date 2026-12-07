@@ -14,8 +14,10 @@ export const KEY_SHOW_BEAUTY: string = 'show_beauty';
 export const KEY_NSFW_ENABLED: string = 'nsfw_enabled';
 export const KEY_VOTED_MAP: string = 'voted_ids';
 export const KEY_HOME_TABS: string = 'home_tabs';
+export const KEY_ACCOUNT_ENABLED: string = 'account_enabled';
 
 /** AppStorage keys（Index / Settings 联动） */
+export const STORAGE_ACCOUNT_ENABLED: string = 'pref_account_enabled';
 export const STORAGE_SHOW_BEAUTY: string = 'pref_show_beauty';
 export const STORAGE_NSFW_ENABLED: string = 'pref_nsfw_enabled';
 /** JSON 字符串数组，如 ["hot","pic","news","duan"] */
@@ -38,14 +40,12 @@ export class AppPreferences {
   private static initPromise: Promise<void> | null = null;
 
   static async init(context: common.Context): Promise<void> {
-    if (AppPreferences.prefs !== null) {
-      return;
+    if (AppPreferences.initPromise === null) {
+      AppPreferences.initPromise = AppPreferences.doInit(context).catch((e: Error) => {
+        AppPreferences.initPromise = null;
+        throw e;
+      });
     }
-    if (AppPreferences.initPromise !== null) {
-      await AppPreferences.initPromise;
-      return;
-    }
-    AppPreferences.initPromise = AppPreferences.doInit(context);
     await AppPreferences.initPromise;
   }
 
@@ -75,6 +75,8 @@ export class AppPreferences {
     }
     const votedRaw = (await AppPreferences.prefs.get(KEY_VOTED_MAP, '{}')) as string;
     VoteStore.loadFromJson(votedRaw);
+    const accountEnabled = await AppPreferences.prefs.get(KEY_ACCOUNT_ENABLED, false);
+    AppStorage.setOrCreate(STORAGE_ACCOUNT_ENABLED, accountEnabled === true);
   }
 
   static async ensureInit(context: common.Context): Promise<void> {
@@ -86,6 +88,17 @@ export class AppPreferences {
       throw new Error('AppPreferences 未初始化');
     }
     return AppPreferences.prefs;
+  }
+
+  static isAccountEnabled(): boolean {
+    return AppStorage.get<boolean>(STORAGE_ACCOUNT_ENABLED) === true;
+  }
+
+  static async setAccountEnabled(value: boolean): Promise<void> {
+    const p = AppPreferences.requirePrefs();
+    await p.put(KEY_ACCOUNT_ENABLED, value);
+    await p.flush();
+    AppStorage.setOrCreate(STORAGE_ACCOUNT_ENABLED, value);
   }
 
   static async setShowBeauty(value: boolean): Promise<void> {

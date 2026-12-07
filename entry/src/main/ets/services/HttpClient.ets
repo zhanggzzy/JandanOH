@@ -50,6 +50,9 @@ export class HttpClient {
   }
 
   private static async request(url: string, method: http.RequestMethod, body?: object): Promise<ResponseBody> {
+    if (!AuthSession.canRequest(url)) {
+      throw new AuthRequiredError('账号功能未开启');
+    }
     const header: Record<string, string> = {
       'User-Agent': DEFAULT_UA,
       'Referer': SITE_REFERER,

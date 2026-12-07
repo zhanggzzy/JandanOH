@@ -2,9 +2,11 @@ import router from '@ohos.router';
 import { bundleManager, common } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
 import { AuthSession, STORAGE_AUTH_LOGGED_IN, STORAGE_AUTH_NICKNAME } from '../../services/AuthSession';
+import { ACCOUNT_ENABLE_NOTICE_MESSAGE, ACCOUNT_ENABLE_NOTICE_TITLE } from '../../services/AccountGate';
 import { AuthGuard } from '../../utils/AuthGuard';
 import {
   AppPreferences,
+  STORAGE_ACCOUNT_ENABLED,
   STORAGE_HOME_TABS,
   STORAGE_NSFW_ENABLED,
   STORAGE_STATUS_BAR_PX
@@ -26,6 +28,10 @@ import {
 @Entry
 @Component
 struct SettingsPage {
+  @StorageLink(STORAGE_ACCOUNT_ENABLED) accountEnabled: boolean = false;
+  @State private accountToggleEpoch: number = 0;
+  @State private accountReady: boolean = false;
+  @State private accountChanging: boolean = false;
   @StorageProp(STORAGE_AUTH_LOGGED_IN) loggedIn: boolean = false;
   @StorageProp(STORAGE_AUTH_NICKNAME) nickname: string = '';
   @State private signingOut: boolean = false;
@@ -40,7 +46,11 @@ struct SettingsPage {
 
   aboutToAppear(): void {
     const ctx = getContext(this) as common.UIAbilityContext;
-    AppPreferences.ensureInit(ctx).catch(() => {});
+    AppPreferences.ensureInit(ctx).then(() => {
+      this.accountReady = true;
+    }).catch(() => {
+      promptAction.showToast({ message: '无法读取账号功能设置' });
+    });
     this.syncTopInset();
     this.loadAppVersion();
   }
@@ -176,6 +186,49 @@ struct SettingsPage {
     await this.persistTabs(next);
   }
 
+  private onAccountToggle(enabled: boolean): void {
+    if (enabled === this.accountEnabled || !this.accountReady || this.accountChanging || this.signingOut) {
+      return;
+    }
+    this.accountToggleEpoch++;
+    if (enabled) {
+      AlertDialog.show({
+        title: ACCOUNT_ENABLE_NOTICE_TITLE,
+        message: ACCOUNT_ENABLE_NOTICE_MESSAGE,
+        primaryButton: { value: '取消', action: () => {} },
+        secondaryButton: { value: '确认开启', action: () => this.changeAccountEnabled(true, false) }
+      });
+    } else if (AuthSession.isLoggedIn()) {
+      AlertDialog.show({
+        title: '关闭账号功能？',
+        message: '关闭账号功能将退出当前账号并清除本地登录凭证。',
+        primaryButton: { value: '取消', action: () => {} },
+        secondaryButton: { value: '退出并关闭', action: () => this.changeAccountEnabled(false, true) }
+      });
+    } else {
+      this.changeAccountEnabled(false, false);
+    }
+  }
+
+  private async changeAccountEnabled(enabled: boolean, signOut: boolean): Promise<void> {
+    if (this.accountChanging || this.signingOut || enabled === AppPreferences.isAccountEnabled()) {
+      return;
+    }
+    this.accountChanging = true;
+    try {
+      if (signOut) {
+        await AuthSession.logout();
+      } else {
+        await AuthSession.prepareFreshOnEnable(getContext(this) as common.UIAbilityContext);
+      }
+      await AppPreferences.setAccountEnabled(enabled);
+    } catch (_e) {
+      promptAction.showToast({ message: enabled ? '开启失败，请重试' : '关闭失败，请重试' });
+    } finally {
+      this.accountChanging = false;
+    }
+  }
+
   private confirmLogout(): void {
     AlertDialog.show({
       title: '退出登录？',
@@ -186,7 +239,7 @@ struct SettingsPage {
   }
 
   private async logout(): Promise<void> {
-    if (this.signingOut) {
+    if (this.signingOut || this.accountChanging || !this.accountEnabled) {
       return;
     }
     this.signingOut = true;
@@ -203,28 +256,41 @@ struct SettingsPage {
   @Builder
   AccountSettings() {
     Column({ space: 10 }) {
-      Text('账号与收藏')
-        .fontSize(15)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.primary_text'))
-      if (this.loggedIn) {
-        Text(this.nickname || '煎蛋账号')
-          .fontSize(14)
-          .fontColor($r('app.color.secondary_text'))
-        Button('我的收藏', { type: ButtonType.Normal })
-          .enabled(!this.signingOut)
-          .onClick(() => {
-            router.pushUrl({ url: 'pages/account/FavoritesPage' }).catch(() => {
-              promptAction.showToast({ message: '无法打开收藏页，请重试' });
-            });
-          })
-        Button(this.signingOut ? '正在退出…' : '退出登录', { type: ButtonType.Normal })
-          .enabled(!this.signingOut)
-          .onClick(() => this.confirmLogout())
-      } else {
-        Button('登录煎蛋账号', { type: ButtonType.Normal })
-          .enabled(!this.signingOut)
-          .onClick(() => AuthGuard.openLogin())
+      ForEach([this.accountToggleEpoch], (_epoch: number) => {
+        Row() {
+          Text('账号功能')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.primary_text'))
+            .layoutWeight(1)
+          Toggle({ type: ToggleType.Switch, isOn: this.accountEnabled })
+            .selectedColor($r('app.color.accent'))
+            .enabled(this.accountReady && !this.accountChanging && !this.signingOut)
+            .onChange((enabled: boolean) => this.onAccountToggle(enabled))
+        }
+        .width('100%')
+      }, (epoch: number) => String(epoch))
+
+      if (this.accountEnabled) {
+        if (this.loggedIn) {
+          Text(this.nickname || '煎蛋账号')
+            .fontSize(14)
+            .fontColor($r('app.color.secondary_text'))
+          Button('我的收藏', { type: ButtonType.Normal })
+            .enabled(!this.signingOut && !this.accountChanging)
+            .onClick(() => {
+              router.pushUrl({ url: 'pages/account/FavoritesPage' }).catch(() => {
+                promptAction.showToast({ message: '无法打开收藏页，请重试' });
+              });
+            })
+          Button(this.signingOut ? '正在退出…' : '退出登录', { type: ButtonType.Normal })
+            .enabled(!this.signingOut && !this.accountChanging)
+            .onClick(() => this.confirmLogout())
+        } else {
+          Button('登录煎蛋账号', { type: ButtonType.Normal })
+            .enabled(!this.signingOut && !this.accountChanging)
+            .onClick(() => AuthGuard.openLogin())
+        }
       }
     }
     .width('100%')
