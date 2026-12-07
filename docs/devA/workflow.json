@@ -1,0 +1,69 @@
+[
+  {
+    "status_key": "backlog",
+    "handler": {"type": "none"},
+    "instructions": "停泊位。不指派、不开工。"
+  },
+  {
+    "status_key": "todo",
+    "handler": {"type": "project_lead", "id": "00b6b360-b55e-402e-ac62-213d533df318"},
+    "instructions": "接单：读票全文与评论，判断是否属于 JandanOH-devA 范围；不清晰就 `blocked` 并写清缺什么。范围清楚则在本票分支上动手：建/复用工作分支，明确本票要做的一件可验证的事，然后移到 `in_progress`。不要自己实现，不要写方案。",
+    "next_status_key": "in_progress"
+  },
+  {
+    "status_key": "in_progress",
+    "handler": {"type": "project_lead", "id": "00b6b360-b55e-402e-ac62-213d533df318"},
+    "instructions": "组长盯场：确认分支、确认交付件目录 `docs/devA/issues/<ISSUE-KEY>/` 已就绪，把票移给 `deva_design` 让方案岗出规格。若本票已被退回，先读上一轮评审的 `03-review-*.md` 再决定是重派方案还是重派实现。",
+    "next_status_key": "deva_design"
+  },
+  {
+    "status_key": "deva_design",
+    "handler": {"type": "agent", "id": "650e37ba-f0fe-4cc9-8187-7cc62ccedbd6"},
+    "instructions": "方案环节（devA-design-gemini，只读代码库，不改实现）。\n1. 读本票需求、评论、以及 `docs/devA/README.md`。\n2. 用 `docs/devA/templates/01-spec.md` 写规格，落盘 `docs/devA/issues/<ISSUE-KEY>/01-spec.md`；验收标准编号 AC-1、AC-2……，每条给「验证方式 + 期望结果 + 失败表现」。\n3. 规格提交到本环节工作分支并 push，评论里只给：分支 + 提交 SHA + 文件路径 + 一句话结论。\n4. 需求矛盾或范围超出本票，先 `blocked` 并 @组长，不要硬写。\n5. 完成后按 Step done 命令移到 `deva_design_review`；被退回（`back` → `in_progress`）时按评审条目改规格并升 `-r2`，不改旧版文件。",
+    "next_status_key": "deva_design_review",
+    "back_status_key": "in_progress"
+  },
+  {
+    "status_key": "deva_design_review",
+    "handler": {"type": "agent", "id": "dae46628-6515-4b9f-a324-015dedb6a735"},
+    "instructions": "方案评审（devA-review-grok，只读）。\n1. `git fetch origin <spec 分支>` 后 `git show <sha>:docs/devA/issues/<ISSUE-KEY>/01-spec.md` 读规格，不要只看评论。\n2. 用 `docs/devA/templates/03-review.md` 写结论，落盘 `docs/devA/issues/<ISSUE-KEY>/03-review-design-r<N>.md`：逐条 AC 判定 + 编号问题清单 + `verdict: approve|request-changes`。\n3. approve → 按 Step done 命令移到 `deva_build`。request-changes → 移到 `deva_design`（back）并在问题清单里写清 blocker。\n4. 只评审方案可行性、AC 可验证性、边界与风险；不评价实现细节，不自己写方案。\n5. 缺环境/缺信息导致无法判定 → `blocked` + @组长。",
+    "next_status_key": "deva_build",
+    "back_status_key": "deva_design"
+  },
+  {
+    "status_key": "deva_build",
+    "handler": {"type": "agent", "id": "9428bb52-4ceb-47f4-adbb-d07e69089d8d"},
+    "instructions": "实现环节（devA-build-codex，唯一允许改产品代码的环节）。\n1. `git fetch` 后 `git show <sha>:docs/devA/issues/<ISSUE-KEY>/01-spec.md` 读规格；规格不可执行就退回 `deva_design`（back），不要自己改设计。\n2. 只改规格允许的文件；规格外的必要改动必须先 @组长确认。\n3. 每条 AC 都要真实跑一次：命令原文 + 退出码 + 原始输出落 `docs/devA/issues/<ISSUE-KEY>/evidence/AC-<n>.log`；跑不了写「无法验证 + 原因」，不许写「应该可以」。\n4. 用 `docs/devA/templates/02-build-report.md` 写报告，落盘 `02-build-report.md`，逐条 AC 一行结论指向证据文件。\n5. 提交并 push 本环节分支，评论给：分支 + SHA + 规格 SHA + AC 通过数/总数。\n6. 按 Step done 命令移到 `deva_code_review`。",
+    "next_status_key": "deva_code_review",
+    "back_status_key": "deva_design"
+  },
+  {
+    "status_key": "deva_code_review",
+    "handler": {"type": "agent", "id": "dae46628-6515-4b9f-a324-015dedb6a735"},
+    "instructions": "代码评审（devA-review-grok，只读）。\n1. `git fetch origin <build 分支>`，对比 `base_sha` 读 diff；读 `02-build-report.md` 与 `evidence/` 里的原始输出。\n2. 用 `docs/devA/templates/03-review.md` 写 `03-review-code-r<N>.md`：逐条 AC 判定（依据要给 文件:行 或 证据文件）+ 编号问题清单 + verdict。\n3. 证据造假/缺失/与实际 diff 不符，直接 request-changes（blocker 里的第一条）。\n4. approve → 按 Step done 命令移到 `deva_gate`；request-changes → 移到 `deva_build`（back）。\n5. 只评审，不改文件、不代写代码。",
+    "next_status_key": "deva_gate",
+    "back_status_key": "deva_build"
+  },
+  {
+    "status_key": "deva_gate",
+    "handler": {"type": "agent", "id": "07a0422b-75b7-48b8-a4ba-7efe6fcf18fa"},
+    "instructions": "证据核证（devA-gate-opencode）。只核证据齐不齐，不判方案好坏、不判代码对错、不放行。\n1. 按 `docs/devA/templates/04-gate.md` 的 9 项核对清单逐项查，落盘 `docs/devA/issues/<ISSUE-KEY>/04-gate.md`，写 AC 覆盖矩阵。\n2. 抽样 1 条 AC 按 build 报告的命令原样复跑，记录是否一致；环境不允许复跑就写「无法核对」并计入缺口。\n3. `evidence-complete` → 按 Step done 命令移到 `in_review`（交 Otto，不要写 `done`）。`evidence-missing` → 移到 `deva_build`（back）并写缺口表找谁补什么。\n4. 不补证据、不改文件、不替任何人解释「大概没问题」。",
+    "next_status_key": "in_review",
+    "back_status_key": "deva_build"
+  },
+  {
+    "status_key": "in_review",
+    "handler": {"type": "none"},
+    "instructions": "等 Otto 放行。只有人能移到 `done`。agent 不要在此状态写 `done`。"
+  },
+  {
+    "status_key": "blocked",
+    "handler": {"type": "none"},
+    "instructions": "缺信息 / 缺凭据 / 环境不可用且无法绕过。必须写清：缺什么、谁能解、解除条件。"
+  },
+  {
+    "status_key": "done",
+    "handler": {"type": "none"},
+    "instructions": "只有人能设。"
+  }
+]
