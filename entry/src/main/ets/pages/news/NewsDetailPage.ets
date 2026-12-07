@@ -68,7 +68,7 @@ struct NewsDetailPage {
       }
 
       if (this.useWeb) {
-        Web({ src: 'about:blank', controller: this.controller })
+        Web({ src: 'about:blank', controller: this.controller, incognitoMode: true })
           .javaScriptAccess(true)
           .domStorageAccess(true)
           .layoutWeight(1)

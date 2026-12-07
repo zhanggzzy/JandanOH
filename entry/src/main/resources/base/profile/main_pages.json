@@ -6,6 +6,8 @@
     "pages/feed/FeedSectionPage",
     "pages/feed/ImageViewerPage",
     "pages/more/HotListPage",
-    "pages/settings/SettingsPage"
+    "pages/settings/SettingsPage",
+    "pages/account/AccountLoginPage",
+    "pages/account/AccountFavoritesPage"
   ]
 }

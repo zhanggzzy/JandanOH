@@ -1,5 +1,7 @@
-import { commentListUrl, tucaoListUrl, topUrl, voteUrl } from '../constants/Endpoints';
+import { commentListUrl, tucaoListUrl, topUrl } from '../constants/Endpoints';
 import { HttpClient } from './HttpClient';
+import { AccountApi } from './AccountApi';
+import { VoteOutcome } from './AccountPolicy';
 import { CommentItem } from '../models/CommentItem';
 import { TucaoItem } from '../models/TucaoItem';
 import { ApiResponse } from '../models/ApiResponse';
@@ -12,6 +14,7 @@ export interface TucaoListResult {
 /** 投票接口响应（注意：用 error 而非 code；msg 常见拼写 sucess） */
 export interface VoteResult {
   ok: boolean;
+  outcome: VoteOutcome;
   error: number;
   msg: string;
   commentId: number;
@@ -61,7 +64,7 @@ export class JandanApi {
   }
 
   /**
-   * OO/XX 投票。
+   * OO/XX 投票（必须经账号门禁与同源 HTTPS 账号传输，禁止匿名写入）。
    * Body: { comment_id, like_type: "pos"|"neg", data_type: "comment"|"tucao" }
    * 成功：error===0（msg 可能为 "sucess" 拼写错误）；失败：error!==0
    */
@@ -70,21 +73,13 @@ export class JandanApi {
     likeType: string,
     dataType: string = 'comment'
   ): Promise<VoteResult> {
-    const body: Record<string, Object> = {
-      'comment_id': commentId,
-      'like_type': likeType,
-      'data_type': dataType,
-    };
-    const raw = await HttpClient.postJson(voteUrl(), body) as Record<string, Object>;
-    // 站点 API 用 error 字段（非 code）；成功时常返回 msg:"sucess"（拼写错误）
-    const errorCode = Number(raw['error'] ?? raw['code'] ?? -1);
-    const msg = String(raw['msg'] ?? '');
-    const success = errorCode === 0;
+    const parsed = await AccountApi.vote(commentId, likeType, dataType);
     return {
-      ok: success,
-      error: errorCode,
-      msg: msg.length > 0 ? msg : (success ? 'sucess' : 'vote failed'),
-      commentId: Number(raw['comment_id'] ?? commentId),
+      ok: parsed.outcome === 'ok',
+      outcome: parsed.outcome,
+      error: parsed.error,
+      msg: parsed.msg,
+      commentId: parsed.commentId,
     };
   }
 }

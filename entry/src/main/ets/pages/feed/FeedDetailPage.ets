@@ -1,5 +1,17 @@
 import router from '@ohos.router';
+import { common } from '@kit.AbilityKit';
+import { promptAction } from '@kit.ArkUI';
 import { JandanApi } from '../../services/JandanApi';
+import { AppPreferences, STORAGE_ACCOUNT_ENABLED } from '../../services/AppPreferences';
+import {
+  AccountSession,
+  STORAGE_ACCOUNT_FAV_REVISION,
+  STORAGE_ACCOUNT_SESSION_EPOCH,
+  STORAGE_ACCOUNT_STATUS
+} from '../../services/AccountSession';
+import { AccountApi } from '../../services/AccountApi';
+import { evaluateAccountGate } from '../../services/AccountPolicy';
+import { showAccountGatePrompt } from '../../services/AccountGateUi';
 import { TucaoItem } from '../../models/TucaoItem';
 import { CommentImage } from '../../models/CommentImage';
 import { ContentParser, ContentSegment, ContentSegmentType } from '../../utils/ContentParser';
@@ -35,10 +47,18 @@ struct FeedDetailPage {
   @State ipLocation: string = '';
   @State subCommentCount: number = 0;
 
+  @StorageProp(STORAGE_ACCOUNT_ENABLED) @Watch('syncFavState') accountEnabled: boolean = false;
+  @StorageProp(STORAGE_ACCOUNT_STATUS) @Watch('syncFavState') accountStatus: string = 'disabled';
+  @StorageProp(STORAGE_ACCOUNT_SESSION_EPOCH) @Watch('syncFavState') sessionEpoch: number = 0;
+  @StorageProp(STORAGE_ACCOUNT_FAV_REVISION) @Watch('syncFavState') favRevision: number = 0;
+
   @State hot: TucaoItem[] = [];
   @State list: TucaoItem[] = [];
   @State loading: boolean = true;
   @State errorMessage: string = '';
+  @State private favBusy: boolean = false;
+  @State private favorited: boolean = false;
+  @State private favTip: string = '';
 
   aboutToAppear(): void {
     const params = router.getParams() as FeedDetailParams;
@@ -60,7 +80,70 @@ struct FeedDetailPage {
         }
       }
     }
+    this.syncFavState();
     this.loadTucao();
+  }
+
+  private syncFavState(): void {
+    if (!this.accountEnabled || !AccountSession.isLoggedIn() || this.commentId <= 0) {
+      this.favorited = false;
+      this.favBusy = false;
+      return;
+    }
+    this.favorited = AccountSession.isCommentFavoritedInSession(this.commentId);
+  }
+
+  private async onFavoriteClick(): Promise<void> {
+    if (this.commentId <= 0 || this.favBusy) {
+      return;
+    }
+    try {
+      const ctx = getContext(this) as common.UIAbilityContext;
+      await AppPreferences.ensureInit(ctx);
+    } catch (_e) {
+      // ignore
+    }
+    const gate = evaluateAccountGate(AccountSession.isAccountEnabled(), AccountSession.isLoggedIn());
+    if (gate.decision !== 'allowed') {
+      this.favTip = gate.message;
+      showAccountGatePrompt(gate);
+      return;
+    }
+
+    const epoch = AccountSession.getSessionEpoch();
+    this.favBusy = true;
+    this.favTip = '';
+    try {
+      const res = await AccountApi.addFavorite(this.commentId);
+      if (epoch !== AccountSession.getSessionEpoch() || !AccountSession.isAccountEnabled()) {
+        return;
+      }
+      if (res.outcome === 'ok') {
+        this.favorited = true;
+        this.favTip = '';
+        try {
+          promptAction.showToast({ message: '收藏成功', duration: 1800 });
+        } catch (_e) {
+          // ignore
+        }
+      } else if (res.outcome === 'unauthorized') {
+        this.favorited = false;
+        this.favTip = res.message;
+        showAccountGatePrompt({
+          decision: 'unauthenticated',
+          message: res.message,
+        });
+      } else {
+        this.favTip = res.message.length > 0 ? res.message : '收藏失败，请重试';
+        try {
+          promptAction.showToast({ message: this.favTip, duration: 2200 });
+        } catch (_e) {
+          // ignore
+        }
+      }
+    } finally {
+      this.favBusy = false;
+    }
   }
 
   private async loadTucao(): Promise<void> {
@@ -145,13 +228,27 @@ struct FeedDetailPage {
           .fontSize(17)
           .fontWeight(FontWeight.Medium)
         Blank()
-        Text('  ')
-          .fontSize(16)
+        Text(this.favBusy ? '收藏中…' : (this.favorited ? '已收藏' : '收藏'))
+          .fontSize(14)
+          .fontColor(this.favorited ? $r('app.color.secondary_text') : $r('app.color.accent'))
+          .padding({ left: 8, top: 4, bottom: 4 })
+          .onClick(() => {
+            this.onFavoriteClick();
+          })
       }
       .width('100%')
       .height(56)
       .padding({ left: 16, right: 16 })
       .backgroundColor($r('app.color.card_background'))
+
+      if (this.favTip.length > 0) {
+        Text(this.favTip)
+          .fontSize(12)
+          .fontColor($r('app.color.accent'))
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 6, bottom: 6 })
+          .backgroundColor('#FFF3F0')
+      }
 
       Scroll() {
         Column() {

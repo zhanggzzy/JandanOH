@@ -2,9 +2,9 @@
  * 煎蛋现网 API 基址（勿使用已失效的 oxwlxojflwblxbsapi）
  */
 export const API_V1: string = 'https://api.jandan.net/api/v1';
-export const SITE_API: string = 'https://i.jandan.net/api';
+export const SITE_API: string = 'https://jandan.net/api';
 export const WP_BASE: string = 'https://jandan.net/?rest_route=/wp/v2';
-export const SITE_REFERER: string = 'https://i.jandan.net/';
+export const SITE_REFERER: string = 'https://jandan.net/';
 export const DEFAULT_UA: string =
   'Mozilla/5.0 (Linux; Android 13; HarmonyOS) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 JandanOH/1.0';
 

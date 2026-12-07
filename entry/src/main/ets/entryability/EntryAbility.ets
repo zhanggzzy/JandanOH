@@ -13,6 +13,7 @@ import {
 } from '../services/AppPreferences';
 import { DEFAULT_HOME_TABS, homeTabsToJson } from '../constants/HomeTabConfig';
 import { FeedPreload } from '../services/FeedPreload';
+import { AccountSession } from '../services/AccountSession';
 
 const DOMAIN = 0x0000;
 
@@ -23,7 +24,8 @@ export default class EntryAbility extends UIAbility {
     } catch (_e) {
       // older SDK may not support; ignore
     }
-    // 默认值先占位，Preferences 异步加载后覆盖
+    // 默认值先占位，Preferences 异步加载后覆盖（账号开关默认关闭）
+    AccountSession.initDefaults();
     AppStorage.setOrCreate(STORAGE_SHOW_BEAUTY, false);
     AppStorage.setOrCreate(STORAGE_NSFW_ENABLED, false);
     AppStorage.setOrCreate(STORAGE_HOME_TABS, homeTabsToJson(DEFAULT_HOME_TABS));

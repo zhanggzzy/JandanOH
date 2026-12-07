@@ -1,7 +1,9 @@
 import { BottomNavItem } from '../components/BottomNavItem';
 import { TabPageHost } from '../components/TabPageHost';
+import { AccountWebBridgeHost } from '../components/AccountWebBridgeHost';
 import {
   AppPreferences,
+  STORAGE_ACCOUNT_ENABLED,
   STORAGE_CONTENT_BOTTOM_PAD_VP,
   STORAGE_CURRENT_TAB,
   STORAGE_HOME_TABS,
@@ -47,6 +49,7 @@ const TOP_BAR_CONTENT_VP: number = 48;
 @Component
 struct Index {
   @StorageLink(STORAGE_HOME_TABS) homeTabsJson: string = JSON.stringify(DEFAULT_HOME_TABS);
+  @StorageProp(STORAGE_ACCOUNT_ENABLED) accountEnabled: boolean = false;
   /** EntryAbility 写入的避让区高度（px） */
   @StorageLink(STORAGE_STATUS_BAR_PX) statusBarPx: number = 0;
   @StorageLink(STORAGE_NAV_INDICATOR_PX) navIndicatorPx: number = 0;
@@ -327,6 +330,10 @@ struct Index {
 
       if (this.showBottomBar()) {
         this.FrostedBottomBar()
+      }
+
+      if (this.accountEnabled) {
+        AccountWebBridgeHost()
       }
     }
     .width('100%')
