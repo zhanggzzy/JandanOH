@@ -37,6 +37,7 @@ struct FeedDetailPage {
 
   @State hot: TucaoItem[] = [];
   @State list: TucaoItem[] = [];
+  @State listWithoutHotItems: TucaoItem[] = [];
   @State loading: boolean = true;
   @State errorMessage: string = '';
 
@@ -75,6 +76,15 @@ struct FeedDetailPage {
       const result = await JandanApi.fetchTucaoList(this.commentId);
       this.hot = result.hot;
       this.list = result.list;
+      const hotIds: Set<number> = new Set<number>();
+      for (const item of result.hot) {
+        if (item.id > 0) {
+          hotIds.add(item.id);
+        }
+      }
+      this.listWithoutHotItems = result.list.filter(
+        (item: TucaoItem): boolean => !(item.id > 0 && hotIds.has(item.id))
+      );
     } catch (e) {
       const err = e as Error;
       this.errorMessage = err.message ?? '吐槽加载失败';
@@ -89,11 +99,6 @@ struct FeedDetailPage {
 
   private fullUrls(): string[] {
     return this.images.map((img: CommentImage) => img.getFullUrl());
-  }
-
-  private listWithoutHot(): TucaoItem[] {
-    const hotIds: Set<number> = new Set(this.hot.map((item: TucaoItem) => item.id));
-    return this.list.filter((item: TucaoItem) => !hotIds.has(item.id));
   }
 
   @Builder
@@ -247,7 +252,7 @@ struct FeedDetailPage {
                 this.TucaoRow(item)
               }, (item: TucaoItem) => `hot-${item.id}`)
             }
-            ForEach(this.listWithoutHot(), (item: TucaoItem) => {
+            ForEach(this.listWithoutHotItems, (item: TucaoItem) => {
               this.TucaoRow(item)
             }, (item: TucaoItem) => `tucao-${item.id}`)
           }
