@@ -38,7 +38,7 @@ export struct NewsListPage {
       } else {
         Refresh({ refreshing: this.vm.refreshing }) {
           List() {
-            ForEach(this.vm.items, (post: NewsPost) => {
+            LazyForEach(this.vm, (post: NewsPost) => {
               ListItem() {
                 NewsCard({ post: post })
               }
