@@ -3,7 +3,7 @@ import { NewsApi } from '../services/NewsApi';
 import { FeedPreload } from '../services/FeedPreload';
 
 @Observed
-export class NewsViewModel {
+export class NewsViewModel implements IDataSource {
   items: NewsPost[] = [];
   page: number = 1;
   loading: boolean = false;
@@ -13,6 +13,29 @@ export class NewsViewModel {
   hasMore: boolean = true;
   revision: number = 0;
   private readonly perPage: number = 10;
+
+  private readonly listeners: Set<DataChangeListener> = new Set<DataChangeListener>();
+
+  totalCount(): number {
+    return this.items.length;
+  }
+
+  getData(index: number): NewsPost {
+    return this.items[index];
+  }
+
+  registerDataChangeListener(listener: DataChangeListener): void {
+    this.listeners.add(listener);
+  }
+
+  unregisterDataChangeListener(listener: DataChangeListener): void {
+    this.listeners.delete(listener);
+  }
+
+  private replacePosts(list: NewsPost[]): void {
+    this.items = list.slice();
+    this.listeners.forEach((listener: DataChangeListener) => listener.onDataReloaded());
+  }
 
   private bump(): void {
     this.revision = this.revision + 1;
@@ -24,7 +47,7 @@ export class NewsViewModel {
     }
     const cached = FeedPreload.peekNews();
     if (cached !== null && cached.length > 0) {
-      this.items = cached.slice();
+      this.replacePosts(cached);
       this.page = 1;
       this.hasMore = cached.length >= this.perPage;
       this.loading = false;
@@ -36,7 +59,7 @@ export class NewsViewModel {
     this.bump();
     try {
       const list = await NewsApi.fetchPosts(1, this.perPage);
-      this.items = list.slice();
+      this.replacePosts(list);
       this.page = 1;
       this.hasMore = list.length >= this.perPage;
     } catch (e) {
@@ -58,7 +81,7 @@ export class NewsViewModel {
     try {
       FeedPreload.invalidateNews();
       const list = await NewsApi.fetchPosts(1, this.perPage);
-      this.items = list.slice();
+      this.replacePosts(list);
       this.page = 1;
       this.hasMore = list.length >= this.perPage;
     } catch (e) {
@@ -82,7 +105,11 @@ export class NewsViewModel {
       if (list.length === 0) {
         this.hasMore = false;
       } else {
-        this.items = this.items.concat(list);
+        for (const post of list) {
+          const index: number = this.items.length;
+          this.items.push(post);
+          this.listeners.forEach((listener: DataChangeListener) => listener.onDataAdd(index));
+        }
         this.page = next;
         this.hasMore = list.length >= this.perPage;
       }
